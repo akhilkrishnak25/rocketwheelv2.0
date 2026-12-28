@@ -36,7 +36,7 @@ import {
 } from '../../utils/orderHelpers';
 import { emitToRoom } from '../../services/socket.service';
 import { notifyVendorNewOrder, sendNotification } from '../../services/notification.service';
-import { autoAssignDeliveryPartner, getSettingNumber } from '../../services/scheduler.service';
+import { autoAssignDeliveryPartner, getSettingNumber, wakeScheduler } from '../../services/scheduler.service';
 import { logAudit } from '../../services/audit.service';
 
 const router = Router();
@@ -465,6 +465,9 @@ router.post(
         })),
       });
     }
+    if (result.createdVendorOrders.length > 0) {
+      wakeScheduler();
+    }
 
     await sendNotification({
       userId: req.user!.id,
@@ -858,6 +861,7 @@ router.post(
 
       return mod;
     });
+    wakeScheduler();
 
     await sendNotification({
       userId: vo.order.customer.userId,

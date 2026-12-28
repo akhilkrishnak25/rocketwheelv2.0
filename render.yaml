@@ -39,6 +39,9 @@ services:
       # Update this if Render assigns a different service URL or you attach a custom domain
       - key: PUBLIC_API_URL
         value: https://rocketwheel-api.onrender.com
+      # Keep false so Neon PostgreSQL can scale to zero when idle (demand-driven wakeScheduler runs only for active orders)
+      - key: ENABLE_ALWAYS_ON_SCHEDULER
+        value: "false"
       # Set to false once an SMS/OTP gateway is configured
       - key: OTP_DEV_ECHO
         value: "true"

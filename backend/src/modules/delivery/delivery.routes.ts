@@ -16,7 +16,7 @@ import {
   requireRole,
   validateBody,
 } from '../../middleware/auth.middleware';
-import { autoAssignDeliveryPartner } from '../../services/scheduler.service';
+import { autoAssignDeliveryPartner, wakeScheduler } from '../../services/scheduler.service';
 import { emitToRoom } from '../../services/socket.service';
 import { sendNotification } from '../../services/notification.service';
 import { logAudit } from '../../services/audit.service';
@@ -561,6 +561,7 @@ router.post(
     });
 
     emitToRoom(`delivery:${partner.id}`, 'delivery:assignment_offer', { assignment });
+    wakeScheduler();
     res.status(201).json(assignment);
   })
 );
