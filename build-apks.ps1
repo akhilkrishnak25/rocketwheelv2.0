@@ -1,5 +1,5 @@
 param(
-  [string]$ApiUrl = "http://192.168.55.103:4000"
+  [string]$ApiUrl = "https://rocketwheel-api.onrender.com"
 )
 
 $ErrorActionPreference = "Stop"
