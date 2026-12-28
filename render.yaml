@@ -1,0 +1,61 @@
+# Render Blueprint for RocketWheel Backend API
+# Deploy from: https://dashboard.render.com/blueprints
+# Region matches the Neon PostgreSQL database (us-east-2 / Ohio) for low latency.
+
+services:
+  - type: web
+    name: rocketwheel-api
+    runtime: node
+    plan: free
+    region: ohio
+    rootDir: backend
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      # Required: paste your Neon PostgreSQL URLs in the Render dashboard (never commit secrets)
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      # Auto-generated strong secrets
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: JWT_ACCESS_EXPIRES_IN
+        value: 15m
+      - key: JWT_REFRESH_EXPIRES_IN
+        value: 7d
+      # Includes Capacitor Android WebView origins (http://localhost, https://localhost, capacitor://localhost)
+      # Append your deployed Admin Web URL here (comma-separated) if you host apps/admin-web.
+      - key: CORS_ORIGINS
+        value: http://localhost,https://localhost,capacitor://localhost,http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176
+      # Update this if Render assigns a different service URL or you attach a custom domain
+      - key: PUBLIC_API_URL
+        value: https://rocketwheel-api.onrender.com
+      # Set to false once an SMS/OTP gateway is configured
+      - key: OTP_DEV_ECHO
+        value: "true"
+      # Optional integrations — fill in the Render dashboard when ready
+      - key: RAZORPAY_KEY_ID
+        value: ""
+      - key: RAZORPAY_KEY_SECRET
+        value: ""
+      - key: RAZORPAY_WEBHOOK_SECRET
+        generateValue: true
+      - key: CLOUDINARY_CLOUD_NAME
+        value: ""
+      - key: CLOUDINARY_API_KEY
+        value: ""
+      - key: CLOUDINARY_API_SECRET
+        value: ""
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        value: ""
+      - key: GOOGLE_MAPS_API_KEY
+        value: ""

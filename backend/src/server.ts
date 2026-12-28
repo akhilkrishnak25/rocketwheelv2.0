@@ -21,6 +21,9 @@ import adminRoutes from './modules/admin/admin.routes';
 const app = express();
 const server = http.createServer(app);
 
+// Trust Render / reverse-proxy headers so rate limiting and req.ip work properly
+app.set('trust proxy', 1);
+
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -105,7 +108,7 @@ app.use(errorHandler);
 initSocketIO(server);
 startBackgroundSchedulers();
 
-server.listen(env.PORT, () => {
-  console.log(`🚀 RocketWheel API running on http://localhost:${env.PORT}`);
-  console.log(`📚 OpenAPI Docs: http://localhost:${env.PORT}/api/docs`);
+server.listen(env.PORT, '0.0.0.0', () => {
+  console.log(`🚀 RocketWheel API running on http://0.0.0.0:${env.PORT}`);
+  console.log(`📚 OpenAPI Docs: http://0.0.0.0:${env.PORT}/api/docs`);
 });
