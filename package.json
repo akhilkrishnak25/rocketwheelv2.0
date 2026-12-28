@@ -1,0 +1,25 @@
+{
+  "name": "rocketwheel-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RocketWheel Multi-Vendor Hyperlocal Delivery Platform",
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:admin": "npm --prefix apps/admin-web run dev",
+    "dev:customer": "npm --prefix apps/customer-app run dev",
+    "dev:vendor": "npm --prefix apps/vendor-app run dev",
+    "dev:delivery": "npm --prefix apps/delivery-app run dev",
+    "dev": "npx concurrently -n API,ADMIN,CUST,VEND,DELIV -c blue,magenta,green,yellow,cyan \"npm run dev:backend\" \"npm run dev:admin\" \"npm run dev:customer\" \"npm run dev:vendor\" \"npm run dev:delivery\"",
+    "build:backend": "npm --prefix backend run build",
+    "build:admin": "npm --prefix apps/admin-web run build",
+    "build:customer": "npm --prefix apps/customer-app run build",
+    "build:vendor": "npm --prefix apps/vendor-app run build",
+    "build:delivery": "npm --prefix apps/delivery-app run build",
+    "build": "npm run build:backend && npm run build:admin && npm run build:customer && npm run build:vendor && npm run build:delivery",
+    "db:push": "npm --prefix backend run db:push",
+    "db:seed": "npm --prefix backend run db:seed"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

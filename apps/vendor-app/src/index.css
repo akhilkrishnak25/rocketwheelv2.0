@@ -1,0 +1,25 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-[#F5F7FB] text-slate-900 dark:bg-slate-950 dark:text-slate-100;
+  }
+}
+
+.rw-card {
+  @apply bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm;
+}
+.rw-btn-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-rwBlue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:opacity-50;
+}
+.rw-btn-pink {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-rwPink px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-pink-700 disabled:opacity-50;
+}
+.rw-btn-ghost {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-700;
+}
+.rw-input {
+  @apply w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-sm outline-none focus:border-rwBlue focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900;
+}

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+apks/
+*.apk
+.env
+.env.local
+uploads/
+*.log
+.DS_Store
+Thumbs.db
