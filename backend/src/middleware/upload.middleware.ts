@@ -69,6 +69,17 @@ export const uploadBanner = multer({
   },
 });
 
+export const uploadDeliveryReceipt = multer({
+  storage: makeStorage('delivery'),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (!ALLOWED_DOC_MIME.has(file.mimetype)) {
+      return cb(new Error('Only image or PDF receipts are allowed'));
+    }
+    cb(null, true);
+  },
+});
+
 export const uploadSpreadsheet = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024 },

@@ -215,6 +215,25 @@ enum LedgerEntryType {
   ADJUSTMENT
 }
 
+enum CashDepositMethod {
+  OFFICE_CASH
+  UPI
+  BANK_TRANSFER
+  OTHER
+}
+
+enum CashDepositStatus {
+  PENDING_VERIFICATION
+  APPROVED
+  REJECTED
+}
+
+enum CashLedgerType {
+  COD_COLLECTION
+  DEPOSIT_APPROVED
+  ADMIN_ADJUSTMENT
+}
+
 // =========================================================
 // CORE AUTH & RBAC
 // =========================================================
@@ -520,11 +539,14 @@ model VendorDocument {
 model DeliveryPartner {
   id                  String                @id @default(uuid())
   userId              String                @unique @map("user_id")
+  employeeId          String?               @unique @map("employee_id")
   fullName            String                @map("full_name")
   mobile              String
   email               String?
   profileImageUrl     String?               @map("profile_image_url")
   address             String
+  serviceArea         String?               @map("service_area")
+  aadhaarNumber       String?               @map("aadhaar_number")
   idProofUrl          String?               @map("id_proof_url")
   idProofNumber       String?               @map("id_proof_number")
   drivingLicenceUrl   String?               @map("driving_licence_url")
@@ -546,15 +568,24 @@ model DeliveryPartner {
   ratingCount         Int                   @default(0) @map("rating_count")
   totalDeliveries     Int                   @default(0) @map("total_deliveries")
   totalEarnings       Float                 @default(0) @map("total_earnings")
+  totalIncentives     Float                 @default(0) @map("total_incentives")
   availableBalance    Float                 @default(0) @map("available_balance")
+  codCashCollected    Float                 @default(0) @map("cod_cash_collected")
+  codCashDeposited    Float                 @default(0) @map("cod_cash_deposited")
+  codPendingAmount    Float                 @default(0) @map("cod_pending_amount")
+  joinedAt            DateTime              @default(now()) @map("joined_at")
   approvedAt          DateTime?             @map("approved_at")
   createdAt           DateTime              @default(now()) @map("created_at")
   updatedAt           DateTime              @updatedAt @map("updated_at")
   deletedAt           DateTime?             @map("deleted_at")
 
-  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
-  assignments DeliveryAssignment[]
-  trackings   DeliveryTracking[]
+  user                User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignments         DeliveryAssignment[]
+  trackings           DeliveryTracking[]
+  earningsRecords     DeliveryEarning[]
+  codCollections      CodCashCollection[]
+  cashDeposits        CashDepositRequest[]
+  cashReconciliations CashReconciliationEntry[]
 
   @@index([status, isOnline])
   @@map("delivery_partners")
@@ -991,8 +1022,10 @@ model DeliveryAssignment {
   assignedByUserId  String?                  @map("assigned_by_user_id")
   status            DeliveryAssignmentStatus @default(OFFERED)
   earningAmount     Float                    @default(0) @map("earning_amount")
+  incentiveAmount   Float                    @default(0) @map("incentive_amount")
   distanceKm        Float                    @default(0) @map("distance_km")
   rejectionReason   String?                  @map("rejection_reason")
+  deliveryNote      String?                  @map("delivery_note")
   offeredAt         DateTime                 @default(now()) @map("offered_at")
   respondedAt       DateTime?                @map("responded_at")
   pickedUpAt        DateTime?                @map("picked_up_at")
@@ -1005,10 +1038,94 @@ model DeliveryAssignment {
   vendorOrder     VendorOrder        @relation(fields: [vendorOrderId], references: [id], onDelete: Cascade)
   deliveryPartner DeliveryPartner    @relation(fields: [deliveryPartnerId], references: [id])
   trackingPoints  DeliveryTracking[]
+  earningRecord   DeliveryEarning?
+  codCollection   CodCashCollection?
 
   @@index([vendorOrderId, status])
   @@index([deliveryPartnerId, status])
   @@map("delivery_assignments")
+}
+
+model DeliveryEarning {
+  id                String   @id @default(uuid())
+  deliveryPartnerId String   @map("delivery_partner_id")
+  assignmentId      String   @unique @map("assignment_id")
+  vendorOrderId     String   @unique @map("vendor_order_id")
+  orderNumber       String   @map("order_number")
+  vendorName        String   @map("vendor_name")
+  baseEarning       Float    @map("base_earning")
+  incentiveAmount   Float    @default(0) @map("incentive_amount")
+  totalEarning      Float    @map("total_earning")
+  deliveredAt       DateTime @map("delivered_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  deliveryPartner DeliveryPartner    @relation(fields: [deliveryPartnerId], references: [id], onDelete: Cascade)
+  assignment      DeliveryAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryPartnerId, deliveredAt])
+  @@map("delivery_earnings")
+}
+
+model CodCashCollection {
+  id                String   @id @default(uuid())
+  deliveryPartnerId String   @map("delivery_partner_id")
+  assignmentId      String   @unique @map("assignment_id")
+  vendorOrderId     String   @unique @map("vendor_order_id")
+  orderNumber       String   @map("order_number")
+  vendorName        String   @map("vendor_name")
+  customerName      String   @map("customer_name")
+  amount            Float
+  collectedAt       DateTime @default(now()) @map("collected_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  deliveryPartner DeliveryPartner    @relation(fields: [deliveryPartnerId], references: [id], onDelete: Cascade)
+  assignment      DeliveryAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryPartnerId, collectedAt])
+  @@map("cod_cash_collections")
+}
+
+model CashDepositRequest {
+  id                String            @id @default(uuid())
+  depositCode       String            @unique @map("deposit_code")
+  deliveryPartnerId String            @map("delivery_partner_id")
+  amount            Float
+  depositDate       DateTime          @map("deposit_date")
+  method            CashDepositMethod
+  transactionRef    String?           @map("transaction_ref")
+  receiptUrl        String?           @map("receipt_url")
+  remarks           String?
+  status            CashDepositStatus @default(PENDING_VERIFICATION)
+  adminRemarks      String?           @map("admin_remarks")
+  reviewedByUserId  String?           @map("reviewed_by_user_id")
+  reviewedAt        DateTime?         @map("reviewed_at")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+
+  deliveryPartner DeliveryPartner @relation(fields: [deliveryPartnerId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryPartnerId, status])
+  @@index([status, createdAt])
+  @@map("cash_deposit_requests")
+}
+
+model CashReconciliationEntry {
+  id                String         @id @default(uuid())
+  deliveryPartnerId String         @map("delivery_partner_id")
+  type              CashLedgerType
+  referenceId       String?        @map("reference_id")
+  description       String
+  openingBalance    Float          @map("opening_balance")
+  amount            Float // + for COD collection, - for approved deposit, +/- for authorized adjustment
+  closingBalance    Float          @map("closing_balance")
+  reason            String?
+  actorUserId       String?        @map("actor_user_id")
+  createdAt         DateTime       @default(now()) @map("created_at")
+
+  deliveryPartner DeliveryPartner @relation(fields: [deliveryPartnerId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryPartnerId, createdAt])
+  @@map("cash_reconciliation_entries")
 }
 
 model DeliveryTracking {

@@ -13,7 +13,8 @@ import { api, API_URL, clearTokens, formatINR, getToken, setTokens } from './lib
 import { BrandLogo, StatCard } from './components/UI';
 import { SubAdminView, RolesView } from './pages/AccessControl';
 import { CategoriesView, ProductsView, BulkImportView } from './pages/BulkImportAndCatalog';
-import { CustomersView, VendorsView, DeliveryPartnersView, OrdersView, FinanceView, GenericAdminView } from './pages/OpsAndFinance';
+import { CustomersView, VendorsView, OrdersView, FinanceView, GenericAdminView } from './pages/OpsAndFinance';
+import { DeliveryPartnersView } from './pages/DeliveryManagement';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, perm: null },
@@ -92,6 +93,9 @@ export default function App() {
     });
     socket.on('admin:escalation', (ev: any) => {
       notify(`Escalation Alert: ${ev.type} (${ev.subOrderNumber})`, 'err');
+    });
+    socket.on('admin:cash_deposit_submitted', (ev: any) => {
+      notify(`New Cash Deposit Request: ${ev.partnerName} submitted ${formatINR(ev.amount)} (${ev.depositCode})`);
     });
     return () => { socket.disconnect(); };
   }, [user]);
