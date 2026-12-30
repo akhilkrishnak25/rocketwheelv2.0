@@ -1,37 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import {
-  Home, Wallet, Package, BarChart3, User, Bell, Power, IndianRupee,
-  CheckCircle2, Truck, ClipboardList, AlertTriangle, Navigation, MapPin,
-  ChevronRight, Phone,
+  Bike, MapPin, Navigation, CheckCircle2, Wallet, LogOut, Bell, Power, Phone,
+  Moon, Sun, ShieldCheck, LocateFixed, Clock, ArrowRight,
 } from 'lucide-react';
 import { API_URL, api, clearTokens, formatINR, getToken, setTokens } from './lib/api';
 import { playRocketWheelOrderChime } from './lib/sound';
-import { CashManagementView } from './components/CashManagementView';
-import { OrdersTab, OrdersLogView, OrderDetailModal, ReportsTab } from './components/OrdersAndReports';
-import { EarningsTab, ProfileTab, NotificationsSheet } from './components/EarningsAndProfile';
+import { LeafletMap } from '../../admin-web/src/components/LeafletMap';
 
-function Logo() {
+function BrandBadge({ size = 'sm' }: { size?: 'sm' | 'lg' }) {
+  const cls = size === 'lg' ? 'h-16 w-16 rounded-2xl' : 'h-9 w-9 rounded-xl';
   return (
-    <div className="inline-flex items-center rounded-xl bg-white px-2 py-1 border border-slate-100 shadow-sm">
-      <img src="/brand/rocketwheel-logo.jpg" alt="RocketWheel" className="h-8 w-auto object-contain" />
+    <div className={`${cls} bg-[#2525D9] overflow-hidden shadow-rwFloat shrink-0 flex items-center justify-center ring-1 ring-white/20`}>
+      <img src="/brand/rocketwheel-logo-blue.jpg" alt="RocketWheel" className="w-full h-full object-contain select-none" draggable={false} />
     </div>
   );
 }
 
 export default function App() {
   const [user, setUser] = useState<any>(null);
-  const [checking, setChecking] = useState(true);
-  const [tab, setTab] = useState<'home' | 'earnings' | 'activity' | 'reports' | 'profile'>('home');
-  const [overlay, setOverlay] = useState<null | 'cash' | 'deposit' | 'log'>(null);
-  const [showNotifs, setShowNotifs] = useState(false);
+  const [dark, setDark] = useState(() => localStorage.getItem('rw_delivery_theme') === 'dark');
+  const [tab, setTab] = useState<'active' | 'earnings' | 'history'>('active');
   const [dash, setDash] = useState<any>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const [detailOrder, setDetailOrder] = useState<any>(null);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [loginForm, setLoginForm] = useState({ identifier: 'rider@rocketwheel.in', password: '' });
   const [loginErr, setLoginErr] = useState('');
-  const [loggingIn, setLoggingIn] = useState(false);
   const [toast, setToast] = useState<{ msg: string; err?: boolean } | null>(null);
   const socketRef = useRef<any>(null);
 
@@ -40,24 +33,24 @@ export default function App() {
     setTimeout(() => setToast(null), 3500);
   };
 
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark);
+    localStorage.setItem('rw_delivery_theme', dark ? 'dark' : 'light');
+  }, [dark]);
+
   async function loadDash() {
     try {
-      const [me, d] = await Promise.all([api('/auth/me'), api('/delivery/me/dashboard')]);
+      const me = await api('/auth/me');
       setUser(me);
+      const d = await api('/delivery/me/dashboard');
       setDash(d);
     } catch {
       clearTokens();
       setUser(null);
-      setDash(null);
-    } finally {
-      setChecking(false);
     }
   }
 
-  useEffect(() => {
-    if (getToken()) loadDash();
-    else setChecking(false);
-  }, []);
+  useEffect(() => { if (getToken()) loadDash(); }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -65,14 +58,8 @@ export default function App() {
     socketRef.current = socket;
     socket.on('delivery:assignment_offer', () => {
       playRocketWheelOrderChime(true);
-      notify('New Delivery Order Request!');
+      notify('New Delivery Assignment Available!');
       loadDash();
-      setRefreshKey((k) => k + 1);
-    });
-    socket.on('delivery:cash_updated', (ev: any) => {
-      notify(ev?.status === 'APPROVED' ? 'Cash deposit approved!' : ev?.status === 'REJECTED' ? 'Cash deposit rejected — check remarks.' : 'Cash balance updated!', ev?.status === 'REJECTED');
-      loadDash();
-      setRefreshKey((k) => k + 1);
     });
     return () => { socket.disconnect(); };
   }, [user?.id]);
@@ -80,79 +67,56 @@ export default function App() {
   async function login(e: React.FormEvent) {
     e.preventDefault();
     setLoginErr('');
-    setLoggingIn(true);
     try {
       const res = await api('/auth/login', { method: 'POST', body: JSON.stringify(loginForm) });
-      if (res.user.role !== 'DELIVERY_PARTNER') {
-        setLoginErr('Please sign in with a Delivery Partner account.');
-        return;
-      }
+      if (res.user.role !== 'DELIVERY_PARTNER') { setLoginErr('Sign in with a Delivery Partner account.'); return; }
       setTokens(res.accessToken, res.refreshToken);
       await loadDash();
-    } catch (err: any) {
-      setLoginErr(err.message);
-    } finally {
-      setLoggingIn(false);
-    }
+    } catch (err: any) { setLoginErr(err.message); }
   }
 
   async function toggleOnline() {
     if (!dash?.partner) return;
+    const nextOnline = !dash.partner.isOnline;
     try {
-      await api('/delivery/me/online', {
-        method: 'PATCH',
-        body: JSON.stringify({ isOnline: !dash.partner.isOnline, latitude: 9.9645, longitude: 76.289 }),
-      });
-      notify(`You are now ${!dash.partner.isOnline ? 'ONLINE' : 'OFFLINE'}`);
+      await api('/delivery/me/online', { method: 'PATCH', body: JSON.stringify({ isOnline: nextOnline, latitude: 9.9645, longitude: 76.2890 }) });
+      setDash((prev: any) => prev ? { ...prev, partner: { ...prev.partner, isOnline: nextOnline } } : prev);
+      notify(`You are now ${nextOnline ? 'ONLINE' : 'OFFLINE'}`);
       loadDash();
-    } catch (e: any) {
-      notify(e.message, true);
-    }
+    } catch (e: any) { notify(e.message, true); }
   }
 
   async function respondOffer(id: string, action: 'ACCEPT' | 'REJECT') {
     try {
       await api(`/delivery/assignments/${id}/respond`, { method: 'POST', body: JSON.stringify({ action }) });
-      notify(action === 'ACCEPT' ? 'Order accepted! Head to vendor.' : 'Order declined — reassigned.');
+      notify(action === 'ACCEPT' ? 'Assignment accepted! Head to shop.' : 'Declined — auto-reassigned to next partner.');
       loadDash();
-      setRefreshKey((k) => k + 1);
-    } catch (e: any) {
-      notify(e.message, true);
-    }
+    } catch (e: any) { notify(e.message, true); }
   }
 
   async function confirmPickup(id: string) {
     try {
       await api(`/delivery/assignments/${id}/pickup`, { method: 'POST' });
-      notify('Pickup confirmed! Navigate to customer.');
+      notify('Order picked up! Navigate to customer.');
       loadDash();
-      setRefreshKey((k) => k + 1);
-    } catch (e: any) {
-      notify(e.message, true);
-    }
+    } catch (e: any) { notify(e.message, true); }
   }
 
-  async function completeDelivery(id: string, otp: string) {
-    if (!otp.trim()) return notify('Enter customer 4-digit delivery OTP.', true);
+  async function completeDelivery(id: string) {
+    const otp = otpInputs[id] || '';
+    if (!otp) return notify('Enter customer 4-digit delivery OTP.', true);
     try {
-      const res = await api(`/delivery/assignments/${id}/complete`, { method: 'POST', body: JSON.stringify({ otp: otp.trim() }) });
-      notify(
-        res.codCollected > 0
-          ? `Delivered! Earned ${formatINR(res.earningAdded)} · COD collected ${formatINR(res.codCollected)}`
-          : `Delivered! Earned ${formatINR(res.earningAdded)}`
-      );
+      await api(`/delivery/assignments/${id}/complete`, { method: 'POST', body: JSON.stringify({ otp }) });
+      notify('Delivery verified & completed! Earnings credited.');
       loadDash();
-      setRefreshKey((k) => k + 1);
-    } catch (e: any) {
-      notify(e.message, true);
-    }
+    } catch (e: any) { notify(e.message, true); }
   }
 
   function pingLiveGps(assignmentId: string) {
     const send = (lat: number, lng: number) => {
       socketRef.current?.emit('delivery:location', { assignmentId, latitude: lat, longitude: lng });
       api('/delivery/me/location', { method: 'POST', body: JSON.stringify({ assignmentId, latitude: lat, longitude: lng }) }).catch(() => {});
-      notify(`GPS updated (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
+      notify(`GPS ping sent (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
     };
     navigator.geolocation?.getCurrentPosition(
       (p) => send(p.coords.latitude, p.coords.longitude),
@@ -160,396 +124,221 @@ export default function App() {
     );
   }
 
-  function logout() {
-    clearTokens();
-    setUser(null);
-    setDash(null);
-    setOverlay(null);
-    setTab('home');
-  }
-
-  if (checking) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[#F5F7FB]">
-        <Logo />
-        <p className="text-xs text-slate-500 animate-pulse">Loading RocketWheel Rider...</p>
-      </div>
-    );
-  }
-
   if (!user) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-50 via-white to-indigo-50 p-4">
-        <form onSubmit={login} className="w-full max-w-md rw-card p-7 space-y-5 shadow-xl">
-          <div className="text-center space-y-2">
-            <div className="flex justify-center"><Logo /></div>
-            <h1 className="text-2xl font-bold text-slate-900">Delivery Partner App</h1>
-            <p className="text-xs text-slate-500">Manage orders, earnings, COD cash & deposits in one place</p>
-          </div>
-          {loginErr && (
-            <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2.5 text-xs text-rose-700 font-medium">{loginErr}</div>
-          )}
-          <div className="space-y-3">
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0F172A] via-[#1B1BAE] to-[#F00062] p-4">
+        <form onSubmit={login} className="w-full max-w-md rw-card p-8 space-y-5 shadow-2xl rw-fade-up">
+          <div className="text-center space-y-2.5">
+            <div className="flex justify-center"><BrandBadge size="lg" /></div>
             <div>
-              <label className="text-[11px] font-bold uppercase text-slate-500">Email or Phone</label>
-              <input className="rw-input mt-1" required placeholder="rider@rocketwheel.in" value={loginForm.identifier} onChange={(e) => setLoginForm({ ...loginForm, identifier: e.target.value })} />
-            </div>
-            <div>
-              <label className="text-[11px] font-bold uppercase text-slate-500">Password</label>
-              <input className="rw-input mt-1" required type="password" placeholder="••••••••" value={loginForm.password} onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })} />
+              <span className="inline-block text-[10px] font-extrabold uppercase tracking-[0.16em] text-rwBlue bg-indigo-50 dark:bg-rwBlue/30 dark:text-indigo-200 px-2.5 py-0.5 rounded-full">Live Fleet Command</span>
+              <h1 className="font-display text-2xl font-extrabold text-[#0F172A] dark:text-white mt-1.5">ROCKET WHEEL DELIVERY</h1>
+              <p className="text-xs text-slate-500">Real-time pickups, live GPS routes & instant payouts</p>
             </div>
           </div>
-          <button type="submit" disabled={loggingIn} className="rw-btn-primary w-full py-3">
-            {loggingIn ? 'Signing in...' : 'Sign In as Delivery Partner'}
-          </button>
-          <p className="text-[11px] bg-slate-50 p-3 rounded-xl text-slate-600">
-            Demo: <code>rider@rocketwheel.in</code> / <code>Delivery@123</code>
-          </p>
+          {loginErr && <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">{loginErr}</div>}
+          <input className="rw-input" required placeholder="Email" value={loginForm.identifier} onChange={(e) => setLoginForm({ ...loginForm, identifier: e.target.value })} />
+          <input className="rw-input" required type="password" placeholder="Password" value={loginForm.password} onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })} />
+          <button type="submit" className="rw-btn-primary w-full py-3.5">Sign In to Fleet Command</button>
+          <p className="text-xs bg-slate-50 dark:bg-slate-900 p-3 rounded-xl text-slate-600 dark:text-slate-300">Demo: <code>rider@rocketwheel.in</code> / <code>Delivery@123</code></p>
         </form>
       </div>
     );
   }
 
-  // Full-screen overlays (Cash Management, Deposit, Orders Log)
-  if (overlay === 'cash' || overlay === 'deposit') {
-    return (
-      <>
-        {toast && (
-          <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl text-xs font-semibold text-white shadow-lg ${toast.err ? 'bg-rwPink' : 'bg-emerald-600'}`}>
-            {toast.msg}
-          </div>
-        )}
-        <CashManagementView
-          onBack={() => { setOverlay(null); loadDash(); }}
-          notify={notify}
-          initialShowDeposit={overlay === 'deposit'}
-          refreshKey={refreshKey}
-        />
-      </>
-    );
-  }
-
-  if (overlay === 'log') {
-    return (
-      <>
-        {toast && (
-          <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl text-xs font-semibold text-white shadow-lg ${toast.err ? 'bg-rwPink' : 'bg-emerald-600'}`}>
-            {toast.msg}
-          </div>
-        )}
-        <OrdersLogView onBack={() => setOverlay(null)} notify={notify} />
-      </>
-    );
-  }
-
-  const s = dash?.summary;
-  const activeOrder = dash?.activeAssignments?.[0];
-
   return (
-    <div className="min-h-screen bg-[#F5F7FB] pb-24 max-w-lg mx-auto shadow-xl relative">
-      {/* Top Sticky Header */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b px-4 py-3 flex items-center justify-between gap-2">
-        <Logo />
-        <div className="flex items-center gap-2">
-          {dash?.partner && (
+    <div className="min-h-screen bg-[#F7F8FC] dark:bg-[#0F172A] pb-24 max-w-lg mx-auto shadow-2xl relative">
+      {/* Command Header */}
+      <header className="sticky top-0 z-30 rw-glass rw-safe-top border-b border-slate-200/70 dark:border-slate-800 px-4 py-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <BrandBadge />
+          <div>
+            <p className="font-display text-xs font-extrabold leading-tight">RocketWheel Rider</p>
+            <p className="text-[10px] text-slate-500">{dash?.partner?.fullName || user.fullName}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5">
+          {dash && (
             <button
               onClick={toggleOnline}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold transition ${
-                dash.partner.isOnline ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-extrabold transition ${
+                dash.partner.isOnline ? 'bg-emerald-500 text-white shadow-sm' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
               }`}
             >
               <Power className="w-3.5 h-3.5" /> {dash.partner.isOnline ? 'ONLINE' : 'OFFLINE'}
             </button>
           )}
-          <button
-            onClick={() => setShowNotifs(true)}
-            className="relative p-2 rounded-xl bg-slate-100 text-slate-700"
-          >
-            <Bell className="w-4 h-4" />
-            {(s?.unreadNotifications || 0) > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 bg-rwPink text-white text-[9px] font-bold rounded-full px-1.5">
-                {s.unreadNotifications}
-              </span>
-            )}
+          <button onClick={() => setDark(!dark)} className="p-2 rounded-xl border border-slate-200 dark:border-slate-700">
+            {dark ? <Sun className="w-4 h-4 text-rwOrange" /> : <Moon className="w-4 h-4 text-slate-600" />}
           </button>
+          <button onClick={() => { clearTokens(); setUser(null); }} className="p-2 rounded-xl bg-rose-50 text-rose-600"><LogOut className="w-4 h-4" /></button>
         </div>
       </header>
 
       {toast && (
-        <div className={`fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-xs font-semibold text-white shadow-lg max-w-xs text-center ${toast.err ? 'bg-rwPink' : 'bg-emerald-600'}`}>
+        <div className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl text-xs font-bold text-white shadow-xl max-w-[90%] text-center pointer-events-none rw-fade-up ${toast.err ? 'bg-rwPink' : 'bg-emerald-600'}`}>
           {toast.msg}
         </div>
       )}
 
-      {/* HOME TAB */}
-      {tab === 'home' && dash && s && (
-        <main className="p-4 space-y-4">
-          {/* Greeting Strip */}
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-500">Welcome back,</p>
-              <h1 className="font-bold text-lg text-slate-900">{dash.partner.fullName}</h1>
-            </div>
-            <span className="font-mono text-[10px] font-bold bg-indigo-50 text-rwBlue px-2.5 py-1 rounded-full">
-              {dash.partner.employeeId}
-            </span>
-          </div>
-
-          {/* 4 PRIMARY DASHBOARD SUMMARY CARDS */}
-          <div className="grid grid-cols-2 gap-3">
-            {/* A. Active Orders */}
-            <button onClick={() => setTab('activity')} className="rw-card p-3.5 text-left hover:border-rwBlue/40 transition">
-              <div className="flex items-center justify-between">
-                <span className="p-2 rounded-xl bg-blue-50 text-rwBlue"><Truck className="w-4 h-4" /></span>
-                <ChevronRight className="w-4 h-4 text-slate-300" />
-              </div>
-              <p className="text-2xl font-extrabold text-slate-900 mt-2">{s.activeOrdersCount}</p>
-              <p className="text-[11px] font-semibold text-slate-500">Active Orders</p>
-            </button>
-
-            {/* B. Get Orders */}
-            <button onClick={() => setTab('activity')} className={`rw-card p-3.5 text-left transition ${s.getOrdersCount > 0 ? 'border-2 border-rwOrange bg-amber-50/40' : ''}`}>
-              <div className="flex items-center justify-between">
-                <span className="p-2 rounded-xl bg-amber-100 text-amber-700"><Bell className="w-4 h-4" /></span>
-                {s.getOrdersCount > 0 && <span className="text-[9px] font-bold bg-rwPink text-white px-1.5 py-0.5 rounded-full animate-pulse">NEW</span>}
-              </div>
-              <p className="text-2xl font-extrabold text-amber-700 mt-2">{s.getOrdersCount}</p>
-              <p className="text-[11px] font-semibold text-slate-600">Get Orders</p>
-            </button>
-
-            {/* C. Total Orders Delivered */}
-            <button onClick={() => setOverlay('log')} className="rw-card p-3.5 text-left hover:border-emerald-300 transition">
-              <div className="flex items-center justify-between">
-                <span className="p-2 rounded-xl bg-emerald-50 text-emerald-600"><CheckCircle2 className="w-4 h-4" /></span>
-                <ChevronRight className="w-4 h-4 text-slate-300" />
-              </div>
-              <p className="text-2xl font-extrabold text-emerald-600 mt-2">{s.totalDelivered}</p>
-              <p className="text-[11px] font-semibold text-slate-500">Total Delivered</p>
-            </button>
-
-            {/* D. Pending Amount to Pay Company */}
-            <button onClick={() => setOverlay('cash')} className={`rw-card p-3.5 text-left transition ${s.pendingAmountToPay > 0 ? 'border-2 border-orange-400 bg-orange-50/50' : ''}`}>
-              <div className="flex items-center justify-between">
-                <span className="p-2 rounded-xl bg-orange-100 text-orange-600"><IndianRupee className="w-4 h-4" /></span>
-                <ChevronRight className="w-4 h-4 text-orange-400" />
-              </div>
-              <p className={`text-xl font-extrabold mt-2 ${s.pendingAmountToPay > 0 ? 'text-rose-600' : 'text-slate-900'}`}>
-                {formatINR(s.pendingAmountToPay)}
-              </p>
-              <p className="text-[11px] font-semibold text-slate-600 leading-tight">Pending to Pay Co.</p>
-            </button>
-          </div>
-
-          {/* Today's Earnings + Quick Cash Deposit */}
-          <div className="rounded-2xl bg-gradient-to-r from-rwBlue via-indigo-700 to-rwPink text-white p-4 shadow-md flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[10px] uppercase tracking-wider font-semibold text-white/80">Today's Earnings</p>
-              <p className="text-2xl font-extrabold">{formatINR(s.todayEarnings)}</p>
-              <p className="text-[11px] text-white/85">COD Collected Today: <b>{formatINR(s.todayCashCollected)}</b></p>
-            </div>
-            <button
-              onClick={() => setOverlay('deposit')}
-              className="shrink-0 bg-white text-rwBlue px-3.5 py-2.5 rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5"
-            >
-              <IndianRupee className="w-3.5 h-3.5" /> Deposit Cash
-            </button>
-          </div>
-
-          {/* Quick Actions */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <button onClick={() => setOverlay('cash')} className="rw-card p-3 flex items-center gap-2.5 text-left hover:bg-slate-50">
-              <div className="p-2 rounded-xl bg-orange-50 text-orange-600"><Wallet className="w-4 h-4" /></div>
+      {tab === 'active' && dash && (
+        <main className="p-4 space-y-4 rw-fade-up">
+          {/* Telemetry Hero Strip */}
+          <div className="rounded-3xl bg-gradient-to-br from-[#0F172A] via-[#1B1BAE] to-[#2525D9] p-5 text-white shadow-rwFloat">
+            <div className="flex justify-between items-start">
               <div>
-                <p className="text-xs font-bold text-slate-900">Cash Management</p>
-                <p className="text-[10px] text-slate-500">Collected {formatINR(s.totalCashCollected)}</p>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-rwOrange">Today's Earnings</p>
+                <p className="font-display text-3xl font-extrabold mt-0.5 tabular-nums">{formatINR(dash.dailyEarnings)}</p>
               </div>
-            </button>
-            <button onClick={() => setOverlay('log')} className="rw-card p-3 flex items-center gap-2.5 text-left hover:bg-slate-50">
-              <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600"><ClipboardList className="w-4 h-4" /></div>
-              <div>
-                <p className="text-xs font-bold text-slate-900">Orders Log</p>
-                <p className="text-[10px] text-slate-500">{s.totalDelivered} completed</p>
-              </div>
-            </button>
+              <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${dash.partner.isOnline ? 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/50' : 'bg-white/10 text-slate-300'}`}>
+                {dash.partner.isOnline ? '● READY FOR RIDES' : 'OFF DUTY'}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-white/15 text-center">
+              <div><p className="text-[10px] text-white/65">This Week</p><p className="font-display font-extrabold text-sm tabular-nums">{formatINR(dash.weeklyEarnings)}</p></div>
+              <div><p className="text-[10px] text-white/65">Total Trips</p><p className="font-display font-extrabold text-sm tabular-nums">{dash.partner.totalDeliveries}</p></div>
+              <div><p className="text-[10px] text-white/65">Wallet</p><p className="font-display font-extrabold text-sm tabular-nums">{formatINR(dash.partner.availableBalance)}</p></div>
+            </div>
           </div>
 
-          {s.pendingVerificationAmount > 0 && (
-            <button onClick={() => setOverlay('cash')} className="w-full text-left rounded-xl bg-amber-50 border border-amber-300 p-3 text-xs text-amber-900 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-              <span><b>{formatINR(s.pendingVerificationAmount)}</b> deposit awaiting Super Admin verification.</span>
-            </button>
-          )}
+          {/* Incoming Offered Assignments */}
+          {dash.offeredAssignments.map((a: any) => (
+            <div key={a.id} className="rw-card p-4 border-2 border-rwOrange bg-amber-50/60 dark:bg-amber-950/30 space-y-3 rw-pulse-ring">
+              <div className="flex justify-between items-center">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-800 dark:text-amber-300"><Bell className="w-4 h-4" /> New Ride Offer</span>
+                <span className="font-display font-extrabold text-emerald-700 dark:text-emerald-400 text-base tabular-nums">+{formatINR(a.earningAmount)}</span>
+              </div>
+              <div className="text-xs space-y-1.5 bg-white dark:bg-slate-900 rounded-xl p-3">
+                <p className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-rwBlue shrink-0" /> <span><b>Pickup:</b> {a.vendorOrder.vendor.shopName}</span></p>
+                <p className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-rwPink shrink-0" /> <span><b>Drop:</b> {a.vendorOrder.order.deliveryAddress?.addressLine1}, {a.vendorOrder.order.deliveryAddress?.city}</span></p>
+                <p className="text-slate-500 text-[11px]">{a.distanceKm} km • {a.vendorOrder.order.paymentMethod}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button onClick={() => respondOffer(a.id, 'REJECT')} className="rw-btn-pink py-2.5 text-xs">Decline</button>
+                <button onClick={() => respondOffer(a.id, 'ACCEPT')} className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1">Accept Ride <ArrowRight className="w-3.5 h-3.5" /></button>
+              </div>
+            </div>
+          ))}
 
-          {/* New Delivery Requests (Get Orders) */}
-          {dash.offeredAssignments?.length > 0 && (
-            <section className="space-y-2.5">
-              <h2 className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
-                <Bell className="w-4 h-4 text-rwPink" /> New Order Requests ({dash.offeredAssignments.length})
-              </h2>
-              {dash.offeredAssignments.map((a: any) => (
-                <div key={a.id} className="rw-card p-4 border-2 border-rwOrange bg-amber-50/40 space-y-2.5">
-                  <div className="flex justify-between items-center">
-                    <span className="font-mono text-xs font-bold text-rwBlue">{a.vendorOrder.subOrderNumber}</span>
-                    <span className="font-bold text-emerald-700 text-sm">Earn {formatINR(a.earningAmount)}</span>
-                  </div>
-                  <div className="text-xs space-y-1 text-slate-700">
-                    <p><MapPin className="w-3.5 h-3.5 inline text-rwBlue mr-1" /><b>Pickup:</b> {a.vendorOrder.vendor.shopName} ({a.vendorOrder.vendor.location?.address})</p>
-                    <p><MapPin className="w-3.5 h-3.5 inline text-rwPink mr-1" /><b>Drop:</b> {a.vendorOrder.order.deliveryAddress?.addressLine1}, {a.vendorOrder.order.deliveryAddress?.city}</p>
-                    <p className="text-[11px] text-slate-500">{a.distanceKm} km · {a.vendorOrder.order.paymentMethod} · {formatINR(a.vendorOrder.totalAmount)}</p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button onClick={() => respondOffer(a.id, 'REJECT')} className="rw-btn-pink py-2 text-xs">Reject</button>
-                    <button onClick={() => respondOffer(a.id, 'ACCEPT')} className="rw-btn-primary bg-emerald-600 py-2 text-xs">Accept Order</button>
-                  </div>
+          {/* Active Deliveries */}
+          <h2 className="font-display font-extrabold text-base">Active Deliveries ({dash.activeAssignments.length})</h2>
+          {dash.activeAssignments.length === 0 ? (
+            <div className="rw-card p-10 text-center space-y-2">
+              <div className="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-slate-800 text-rwBlue flex items-center justify-center mx-auto"><Bike className="w-7 h-7" /></div>
+              <p className="font-display font-bold text-sm">No active deliveries right now</p>
+              <p className="text-xs text-slate-500">Stay ONLINE to receive auto-assigned pickups nearby.</p>
+            </div>
+          ) : dash.activeAssignments.map((a: any) => {
+            const vo = a.vendorOrder;
+            const shopLat = vo.vendor.location?.latitude || 9.967;
+            const shopLng = vo.vendor.location?.longitude || 76.286;
+            const dropLat = vo.order.deliveryAddress?.latitude || 9.961;
+            const dropLng = vo.order.deliveryAddress?.longitude || 76.290;
+            return (
+              <div key={a.id} className="rw-card p-4 space-y-3">
+                <div className="flex justify-between items-center">
+                  <span className="font-mono text-xs font-extrabold text-rwBlue dark:text-indigo-300">{vo.subOrderNumber}</span>
+                  <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-100 text-rwBlue dark:bg-rwBlue/30 dark:text-indigo-200">{a.status}</span>
                 </div>
-              ))}
-            </section>
-          )}
-
-          {/* Current Active Delivery Highlight */}
-          {activeOrder && (
-            <section className="space-y-2">
-              <h2 className="font-bold text-sm text-slate-900">Current Active Delivery</h2>
-              <div className="rw-card p-4 border-l-4 border-rwBlue space-y-3">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <p className="font-mono text-xs font-bold text-rwBlue">{activeOrder.vendorOrder.subOrderNumber}</p>
-                    <p className="font-bold text-sm">{activeOrder.vendorOrder.vendor.shopName}</p>
-                  </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-rwBlue">
-                    {activeOrder.status === 'ACCEPTED' ? 'PICKUP PENDING' : 'OUT FOR DELIVERY'}
-                  </span>
+                <div className="text-xs space-y-1.5">
+                  <p className="font-semibold flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-rwBlue shrink-0" /> Pickup: {vo.vendor.shopName}</p>
+                  <p className="font-semibold flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-rwPink shrink-0" /> Drop: {vo.order.customer?.user?.fullName} — {vo.order.deliveryAddress?.addressLine1}</p>
+                  <p className="text-slate-500 flex items-center gap-1.5"><Phone className="w-3 h-3" /> <a href={`tel:${vo.order.customer?.user?.phone}`} className="underline">{vo.order.customer?.user?.phone}</a></p>
                 </div>
-                <div className="text-xs text-slate-600 space-y-1">
-                  <p><b>Customer:</b> {activeOrder.vendorOrder.order.customer?.user?.fullName}</p>
-                  <p><b>Drop:</b> {activeOrder.vendorOrder.order.deliveryAddress?.addressLine1}</p>
-                  <p className="flex items-center gap-1"><Phone className="w-3 h-3" /> {activeOrder.vendorOrder.order.customer?.user?.phone}</p>
-                </div>
-                <div className="flex gap-2">
+                <LeafletMap
+                  latitude={a.status === 'ACCEPTED' ? shopLat : dropLat}
+                  longitude={a.status === 'ACCEPTED' ? shopLng : dropLng}
+                  height="185px"
+                  markers={[
+                    { lat: shopLat, lng: shopLng, label: `Shop: ${vo.vendor.shopName}` },
+                    { lat: dropLat, lng: dropLng, label: 'Customer Drop' },
+                  ]}
+                />
+                <div className="grid grid-cols-2 gap-2">
                   <a
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${
-                      activeOrder.status === 'ACCEPTED'
-                        ? `${activeOrder.vendorOrder.vendor.location?.latitude},${activeOrder.vendorOrder.vendor.location?.longitude}`
-                        : `${activeOrder.vendorOrder.order.deliveryAddress?.latitude},${activeOrder.vendorOrder.order.deliveryAddress?.longitude}`
-                    }`}
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${a.status === 'ACCEPTED' ? `${shopLat},${shopLng}` : `${dropLat},${dropLng}`}`}
                     target="_blank" rel="noreferrer"
-                    className="rw-btn-ghost flex-1 py-2 text-xs"
+                    className="rw-btn-ghost py-2 text-xs"
                   >
-                    <Navigation className="w-3.5 h-3.5" /> Navigate
+                    <Navigation className="w-3.5 h-3.5 text-rwBlue" /> Navigate
                   </a>
-                  <button onClick={() => pingLiveGps(activeOrder.id)} className="rw-btn-ghost flex-1 py-2 text-xs">Send GPS</button>
+                  <button onClick={() => pingLiveGps(a.id)} className="rw-btn-ghost py-2 text-xs"><LocateFixed className="w-3.5 h-3.5 text-rwPink" /> Send GPS Ping</button>
                 </div>
-                {activeOrder.status === 'ACCEPTED' ? (
-                  <button onClick={() => confirmPickup(activeOrder.id)} className="rw-btn-primary w-full py-2.5 text-xs">Confirm Pickup</button>
-                ) : (
+                {a.status === 'ACCEPTED' && (
+                  <button onClick={() => confirmPickup(a.id)} className="rw-btn-primary w-full py-3 text-xs">Confirm Pickup from Shop</button>
+                )}
+                {a.status === 'PICKED_UP' && (
                   <div className="flex gap-2">
                     <input
-                      className="rw-input py-2 text-xs font-mono tracking-widest"
-                      placeholder="4-digit OTP"
-                      value={otpInputs[activeOrder.id] || ''}
-                      onChange={(e) => setOtpInputs({ ...otpInputs, [activeOrder.id]: e.target.value })}
+                      className="rw-input py-2.5 text-xs font-mono tracking-[0.25em] text-center font-bold"
+                      placeholder="OTP"
+                      maxLength={6}
+                      value={otpInputs[a.id] || ''}
+                      onChange={(e) => setOtpInputs({ ...otpInputs, [a.id]: e.target.value })}
                     />
-                    <button onClick={() => completeDelivery(activeOrder.id, otpInputs[activeOrder.id] || '')} className="rw-btn-primary bg-emerald-600 px-4 py-2 text-xs shrink-0">
-                      Deliver
+                    <button onClick={() => completeDelivery(a.id)} className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0 flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4" /> Verify & Deliver
                     </button>
                   </div>
                 )}
               </div>
-            </section>
-          )}
-
-          {/* Recent Completed Deliveries */}
-          <section className="space-y-2">
-            <div className="flex justify-between items-center">
-              <h2 className="font-bold text-sm text-slate-900">Recent Completed Deliveries</h2>
-              <button onClick={() => setOverlay('log')} className="text-xs font-bold text-rwBlue">View All</button>
-            </div>
-            {dash.completedAssignments?.length === 0 ? (
-              <div className="rw-card p-6 text-center text-xs text-slate-500">No completed deliveries yet. Stay ONLINE to receive orders!</div>
-            ) : (
-              dash.completedAssignments.slice(0, 5).map((a: any) => (
-                <button key={a.id} onClick={() => setDetailOrder(a)} className="w-full rw-card p-3 flex justify-between items-center text-left text-xs">
-                  <div>
-                    <p className="font-mono font-bold text-rwBlue">{a.vendorOrder.subOrderNumber}</p>
-                    <p className="text-slate-600">{a.vendorOrder.vendor.shopName} · {a.vendorOrder.order.paymentMethod}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-bold text-emerald-600">+{formatINR(a.earningAmount)}</p>
-                    <p className="text-[10px] text-slate-400">{a.deliveredAt ? new Date(a.deliveredAt).toLocaleDateString() : ''}</p>
-                  </div>
-                </button>
-              ))
-            )}
-          </section>
+            );
+          })}
         </main>
       )}
 
-      {/* EARNINGS TAB */}
-      {tab === 'earnings' && <EarningsTab notify={notify} />}
-
-      {/* ORDER ACTIVITY TAB */}
-      {tab === 'activity' && (
-        <OrdersTab
-          notify={notify}
-          onRespondOffer={respondOffer}
-          onPickup={confirmPickup}
-          onComplete={completeDelivery}
-          onPingGps={pingLiveGps}
-          onOpenLog={() => setOverlay('log')}
-          refreshKey={refreshKey}
-        />
+      {tab === 'earnings' && dash && (
+        <main className="p-4 space-y-4 rw-fade-up">
+          <h2 className="font-display font-extrabold text-xl">Earnings & Cash</h2>
+          <div className="rounded-3xl bg-gradient-to-br from-[#0F172A] to-[#2525D9] p-6 text-white space-y-1.5 shadow-rwFloat">
+            <p className="text-[11px] uppercase tracking-wider text-rwOrange font-bold">Total Lifetime Earnings</p>
+            <p className="font-display text-4xl font-extrabold tabular-nums">{formatINR(dash.partner.totalEarnings)}</p>
+            <p className="text-xs text-white/80">Available Balance: {formatINR(dash.partner.availableBalance)}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rw-card p-4"><p className="text-xs text-slate-500">Today</p><p className="font-display text-2xl font-extrabold text-rwBlue mt-1 tabular-nums">{formatINR(dash.dailyEarnings)}</p></div>
+            <div className="rw-card p-4"><p className="text-xs text-slate-500">This Week</p><p className="font-display text-2xl font-extrabold text-emerald-600 mt-1 tabular-nums">{formatINR(dash.weeklyEarnings)}</p></div>
+          </div>
+          <div className="rw-card p-4 text-xs space-y-1.5">
+            <p className="font-display font-bold text-sm">Fleet Profile</p>
+            <p className="text-slate-600 dark:text-slate-300"><b>Vehicle:</b> {dash.partner.vehicleType} • {dash.partner.vehicleRegistration || 'Verified'}</p>
+            <p className="text-slate-600 dark:text-slate-300"><b>Status:</b> {dash.partner.status}</p>
+          </div>
+        </main>
       )}
 
-      {/* REPORTS TAB */}
-      {tab === 'reports' && <ReportsTab notify={notify} />}
-
-      {/* PROFILE TAB */}
-      {tab === 'profile' && (
-        <ProfileTab
-          notify={notify}
-          onLogout={logout}
-          onOpenCash={() => setOverlay('cash')}
-        />
+      {tab === 'history' && dash && (
+        <main className="p-4 space-y-3 rw-fade-up">
+          <h2 className="font-display font-extrabold text-xl">Delivery History ({dash.completedAssignments.length})</h2>
+          {dash.completedAssignments.length === 0 ? (
+            <div className="rw-card p-10 text-center text-xs text-slate-500">No completed deliveries yet.</div>
+          ) : dash.completedAssignments.map((a: any) => (
+            <div key={a.id} className="rw-card p-3.5 flex justify-between items-center text-xs">
+              <div>
+                <p className="font-mono font-bold text-rwBlue dark:text-indigo-300">{a.vendorOrder.subOrderNumber}</p>
+                <p className="text-slate-500 flex items-center gap-1 mt-0.5"><Clock className="w-3 h-3" /> {a.vendorOrder.vendor.shopName}</p>
+              </div>
+              <span className="font-display font-extrabold text-sm text-emerald-600 tabular-nums">+{formatINR(a.earningAmount)}</span>
+            </div>
+          ))}
+        </main>
       )}
 
-      {/* 5-OPTION BOTTOM NAVIGATION */}
-      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg bg-white border-t border-slate-200 flex justify-around py-2 z-30 shadow-[0_-2px_10px_rgba(0,0,0,0.04)]">
+      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg rw-glass rw-safe-bottom border-t border-slate-200/70 dark:border-slate-800 flex justify-around py-2 z-30">
         {[
-          { id: 'home', label: 'Home', icon: Home },
+          { id: 'active', label: 'Deliveries', icon: Bike },
           { id: 'earnings', label: 'Earnings', icon: Wallet },
-          { id: 'activity', label: 'Activity', icon: Package, badge: s?.getOrdersCount || 0 },
-          { id: 'reports', label: 'Reports', icon: BarChart3 },
-          { id: 'profile', label: 'Profile', icon: User },
+          { id: 'history', label: 'History', icon: CheckCircle2 },
         ].map((n) => {
           const Icon = n.icon;
           const active = tab === n.id;
           return (
-            <button
-              key={n.id}
-              onClick={() => setTab(n.id as any)}
-              className={`relative flex flex-col items-center gap-0.5 text-[10px] font-bold px-2.5 py-1 transition ${
-                active ? 'text-rwBlue' : 'text-slate-500'
-              }`}
-            >
-              <Icon className="w-5 h-5" />
-              {n.label}
-              {n.badge ? (
-                <span className="absolute -top-0.5 right-0.5 bg-rwPink text-white text-[9px] font-bold rounded-full px-1.5">
-                  {n.badge}
-                </span>
-              ) : null}
+            <button key={n.id} onClick={() => setTab(n.id as any)} className={`flex flex-col items-center gap-0.5 text-[10px] font-bold px-5 py-1.5 rounded-xl transition ${active ? 'text-rwBlue dark:text-white bg-indigo-50/90 dark:bg-rwBlue/30' : 'text-slate-500 dark:text-slate-400'}`}>
+              <Icon className="w-5 h-5" /> {n.label}
             </button>
           );
         })}
       </nav>
-
-      {showNotifs && (
-        <NotificationsSheet
-          onClose={() => setShowNotifs(false)}
-          onChanged={loadDash}
-        />
-      )}
-      {detailOrder && <OrderDetailModal assignment={detailOrder} onClose={() => setDetailOrder(null)} />}
     </div>
   );
 }

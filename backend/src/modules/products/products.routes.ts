@@ -648,13 +648,19 @@ const createProductSchema = z.object({
   barcode: z.string().optional().nullable(),
   regularPrice: z.number().min(0),
   sellingPrice: z.number().min(0),
+  purchaseCost: z.number().min(0).optional().nullable(),
   discountPercent: z.number().min(0).max(100).optional(),
   stockQuantity: z.number().int().min(0),
   unit: z.string().default('pcs'),
   taxPercent: z.number().min(0).max(50).default(0),
   hsnCode: z.string().optional().nullable(),
+  batchNumber: z.string().optional().nullable(),
+  expiryDate: z.string().optional().nullable(),
   attributes: z.record(z.any()).optional().nullable(),
+  categorySpecificMeta: z.record(z.any()).optional().nullable(),
   isAvailable: z.boolean().optional(),
+  isFeatured: z.boolean().optional(),
+  isBestSeller: z.boolean().optional(),
   isPopular: z.boolean().optional(),
   isTrending: z.boolean().optional(),
   isRecommended: z.boolean().optional(),
@@ -697,13 +703,19 @@ router.post(
           barcode: d.barcode ?? null,
           regularPrice: d.regularPrice,
           sellingPrice: d.sellingPrice,
+          purchaseCost: d.purchaseCost ?? null,
           discountPercent: discount,
           stockQuantity: d.stockQuantity,
           unit: d.unit,
           taxPercent: d.taxPercent,
           hsnCode: d.hsnCode ?? null,
+          batchNumber: d.batchNumber ?? null,
+          expiryDate: d.expiryDate ? new Date(d.expiryDate) : null,
           attributes: d.attributes ?? undefined,
+          categorySpecificMeta: d.categorySpecificMeta ?? undefined,
           isAvailable: d.isAvailable ?? true,
+          isFeatured: d.isFeatured ?? false,
+          isBestSeller: d.isBestSeller ?? false,
           isPopular: d.isPopular ?? false,
           isTrending: d.isTrending ?? false,
           isRecommended: d.isRecommended ?? false,
@@ -843,12 +855,14 @@ router.patch(
       const data: Record<string, unknown> = {};
       const allowed = [
         'name', 'description', 'brand', 'categoryId', 'subcategoryId', 'sku', 'barcode',
-        'regularPrice', 'sellingPrice', 'discountPercent', 'stockQuantity', 'unit',
-        'taxPercent', 'isAvailable', 'isPopular', 'isTrending', 'isRecommended',
+        'regularPrice', 'sellingPrice', 'purchaseCost', 'discountPercent', 'stockQuantity', 'unit',
+        'taxPercent', 'batchNumber', 'categorySpecificMeta', 'isAvailable', 'isFeatured', 'isBestSeller',
+        'isPopular', 'isTrending', 'isRecommended',
       ];
       for (const k of allowed) {
         if (fields[k] !== undefined) data[k] = fields[k];
       }
+      if (fields.expiryDate !== undefined) data.expiryDate = fields.expiryDate ? new Date(fields.expiryDate) : null;
       if (Array.isArray(variants)) data.hasVariants = variants.length > 0;
 
       return tx.product.update({

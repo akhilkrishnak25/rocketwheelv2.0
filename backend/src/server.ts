@@ -17,6 +17,7 @@ import customerRoutes from './modules/customer/customer.routes';
 import ordersRoutes from './modules/orders/orders.routes';
 import deliveryRoutes from './modules/delivery/delivery.routes';
 import adminRoutes from './modules/admin/admin.routes';
+import vendorHubRoutes from './modules/vendor-hub/vendor-hub.routes';
 
 const app = express();
 const server = http.createServer(app);
@@ -98,6 +99,7 @@ app.use('/api/customer', customerRoutes);
 app.use('/api/orders', ordersRoutes);
 app.use('/api/delivery', deliveryRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/vendor-hub', vendorHubRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ error: 'API route not found' });

@@ -1,25 +1,87 @@
-@tailwind base;
+﻿@tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  html {
+    font-family: 'Inter', 'Noto Sans Telugu', system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
   body {
-    @apply bg-[#F5F7FB] text-slate-900 dark:bg-slate-950 dark:text-slate-100;
+    @apply bg-[#F7F8FC] text-[#0F172A] dark:bg-[#0F172A] dark:text-slate-100 antialiased transition-colors duration-200;
+  }
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Manrope', 'Noto Sans Telugu', 'Inter', sans-serif;
+    letter-spacing: -0.02em;
   }
 }
 
+/* Editorial RocketWheel Design System Components */
 .rw-card {
-  @apply bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm;
+  @apply bg-white dark:bg-[#1E293B] rounded-2xl border border-slate-200/70 dark:border-slate-700/60 shadow-rwCard transition-all duration-200;
+}
+.rw-card-hover {
+  @apply rw-card hover:shadow-lg hover:-translate-y-0.5 hover:border-rwBlue/25 dark:hover:border-rwBlue/50;
+}
+.rw-glass {
+  @apply bg-white/80 dark:bg-[#0F172A]/80 backdrop-blur-xl border border-white/60 dark:border-slate-700/50;
 }
 .rw-btn-primary {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-rwBlue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#2525D9] to-[#3B3BF0] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:shadow-rwFloat hover:brightness-110 active:scale-[0.98] disabled:opacity-50;
 }
 .rw-btn-pink {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-rwPink px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-pink-700 disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F00062] to-[#FF247F] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:brightness-110 active:scale-[0.98] disabled:opacity-50;
+}
+.rw-btn-orange {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF6B00] to-[#FFA52B] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:brightness-105 active:scale-[0.98] disabled:opacity-50;
 }
 .rw-btn-ghost {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-700;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-700/80 active:scale-[0.98];
 }
 .rw-input {
-  @apply w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-sm outline-none focus:border-rwBlue focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900;
+  @apply w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/80 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none transition focus:border-rwBlue focus:ring-2 focus:ring-rwBlue/15 dark:focus:ring-rwBlue/30;
 }
+.rw-safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+.rw-safe-top {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Purposeful, lightweight micro-animations */
+@keyframes rwFadeUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes rwPulseRing {
+  0% { box-shadow: 0 0 0 0 rgba(240, 0, 98, 0.45); }
+  70% { box-shadow: 0 0 0 12px rgba(240, 0, 98, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(240, 0, 98, 0); }
+}
+@keyframes rwShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.rw-fade-up { animation: rwFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.rw-pulse-ring { animation: rwPulseRing 1.8s ease-out infinite; }
+.rw-skeleton {
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+  animation: rwShimmer 1.4s ease infinite;
+}
+.dark .rw-skeleton {
+  background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
+  background-size: 200% 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rw-fade-up, .rw-pulse-ring, .rw-skeleton { animation: none !important; }
+  * { transition-duration: 0.01ms !important; }
+}
+
+/* Hide scrollbars cleanly for horizontal pill carousels */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
