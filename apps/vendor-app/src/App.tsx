@@ -217,19 +217,19 @@ export default function App() {
 
   if (!user) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0F172A] via-[#1B1BAE] to-[#FF6B00] p-4">
-        <div className="w-full max-w-md rw-card p-7 space-y-5 shadow-2xl rw-fade-up">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F8FC] dark:bg-slate-950 p-4">
+        <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-7 space-y-5 shadow-sm rw-fade-up">
           <div className="text-center space-y-2.5">
             <div className="flex justify-center"><Logo size="lg" /></div>
             <div>
-              <span className="inline-block text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#FF6B00] bg-orange-50 dark:bg-orange-950/50 px-2.5 py-0.5 rounded-full">Partner Command Center</span>
-              <h1 className="font-display text-2xl font-extrabold text-[#0F172A] dark:text-white mt-1.5">ROCKET WHEEL VENDOR</h1>
+              <span className="inline-block text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#FF6B00] bg-orange-50 dark:bg-orange-950/50 border border-orange-200/80 dark:border-orange-900 px-2.5 py-0.5 rounded-full">Merchant Partner Hub</span>
+              <h1 className="font-display text-2xl font-extrabold text-[#0F172A] dark:text-white mt-2">ROCKET WHEEL VENDOR</h1>
               <p className="text-xs text-slate-500">12 Business Categories • English & తెలుగు • Live Orders</p>
             </div>
           </div>
           <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-800 rounded-xl p-1 text-xs font-bold">
-            <button onClick={() => setAuthMode('login')} className={`py-2 rounded-lg transition ${authMode === 'login' ? 'bg-gradient-to-r from-[#FF6B00] to-[#FFA52B] text-white shadow' : 'text-slate-600 dark:text-slate-300'}`}>Sign In</button>
-            <button onClick={() => setAuthMode('register')} className={`py-2 rounded-lg transition ${authMode === 'register' ? 'bg-gradient-to-r from-[#FF6B00] to-[#FFA52B] text-white shadow' : 'text-slate-600 dark:text-slate-300'}`}>Register Shop</button>
+            <button onClick={() => setAuthMode('login')} className={`py-2 rounded-lg transition ${authMode === 'login' ? 'bg-white dark:bg-slate-900 text-[#FF6B00] shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}>Sign In</button>
+            <button onClick={() => setAuthMode('register')} className={`py-2 rounded-lg transition ${authMode === 'register' ? 'bg-white dark:bg-slate-900 text-[#FF6B00] shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}>Register Shop</button>
           </div>
           {loginErr && <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">{loginErr}</div>}
 
@@ -277,22 +277,22 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#F8F9FC] dark:bg-slate-950 text-slate-900 dark:text-slate-100 pb-20 max-w-3xl mx-auto shadow-xl relative">
-      {/* Sticky Command Header */}
-      <header className="sticky top-0 z-30 rw-glass rw-safe-top border-b border-slate-200/70 dark:border-slate-800 px-3.5 py-2.5 flex items-center justify-between gap-2">
+    <div className="min-h-screen bg-[#F7F8FC] dark:bg-slate-950 text-slate-900 dark:text-slate-100 pb-24 max-w-3xl mx-auto border-x border-slate-200/70 dark:border-slate-800/80 relative">
+      {/* Clean White Merchant Header */}
+      <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rw-safe-top border-b border-slate-200/80 dark:border-slate-800 px-4 py-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <Logo />
           <div className="min-w-0">
-            <p className="font-display text-xs font-extrabold text-[#FF6B00] leading-tight truncate">{t.appName}</p>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[170px]">{vendor?.shopName}</p>
+            <p className="font-display text-xs font-extrabold text-[#0F172A] dark:text-white leading-tight truncate">{vendor?.shopName || t.appName}</p>
+            <p className="text-[10px] font-semibold text-[#FF6B00] truncate max-w-[180px]">{vendor?.isOpen && !vendor?.emergencyClosed ? `● ${t.acceptingOrders || 'Accepting Orders'}` : `○ ${t.currentlyClosed || 'Currently Closed'}`}</p>
           </div>
         </div>
         <div className="flex items-center gap-1.5">
-          <button onClick={() => playRocketWheelOrderChime(true)} className="p-2 rounded-xl bg-orange-50 dark:bg-orange-950/50 text-[#FF6B00]" title={t.soundTest}><Volume2 className="w-4 h-4" /></button>
-          <button onClick={() => switchLang(lang === 'en' ? 'te' : 'en')} className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[11px] font-bold flex items-center gap-1">
+          <button onClick={() => playRocketWheelOrderChime(true)} className="p-2 rounded-xl bg-orange-50 dark:bg-orange-950/50 text-[#FF6B00] hover:bg-orange-100 transition" title={t.soundTest}><Volume2 className="w-4 h-4" /></button>
+          <button onClick={() => switchLang(lang === 'en' ? 'te' : 'en')} className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold flex items-center gap-1">
             <Globe className="w-3.5 h-3.5 text-[#FF6B00]" /> {lang === 'en' ? 'తెలుగు' : 'EN'}
           </button>
-          <button onClick={() => setDark(!dark)} className="p-2 rounded-xl border border-slate-200 dark:border-slate-700">
+          <button onClick={() => setDark(!dark)} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
             {dark ? <Sun className="w-4 h-4 text-[#FFA52B]" /> : <Moon className="w-4 h-4 text-slate-600" />}
           </button>
         </div>
@@ -390,16 +390,16 @@ export default function App() {
         {tab === 'account' && <AccountTab vendor={vendor} products={products} t={t} lang={lang} setLang={switchLang} dark={dark} setDark={setDark} notify={notify} onRefresh={loadAll} onLogout={() => { clearTokens(); setUser(null); }} />}
       </main>
 
-      {/* 8-Tab Glassmorphic Bottom Navigation Bar */}
-      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-3xl rw-glass rw-safe-bottom border-t border-slate-200/70 dark:border-slate-800 grid grid-cols-8 py-1.5 z-30">
+      {/* Clean White 8-Tab Bottom Navigation Bar */}
+      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rw-safe-bottom border-t border-slate-200/80 dark:border-slate-800 grid grid-cols-8 py-1.5 px-1 z-30">
         {navItems.map((n) => {
           const Icon = n.icon;
           const active = tab === n.id;
           return (
-            <button key={n.id} onClick={() => setTab(n.id)} className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 mx-0.5 rounded-xl text-[9px] font-bold transition ${active ? 'text-white bg-gradient-to-br from-[#FF6B00] to-[#FFA52B] shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70'}`}>
-              <Icon className="w-4 h-4" />
+            <button key={n.id} onClick={() => setTab(n.id)} className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[9px] font-bold transition ${active ? 'text-[#FF6B00] bg-orange-50 dark:bg-orange-950/50' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'}`}>
+              <Icon className={`w-4 h-4 ${active ? 'stroke-[2.5]' : ''}`} />
               <span className="truncate max-w-full px-0.5">{n.label}</span>
-              {n.badge ? <span className={`absolute -top-0.5 right-0.5 text-[8px] font-bold rounded-full px-1 leading-tight ${active ? 'bg-[#0F172A] text-white' : 'bg-rose-600 text-white'}`}>{n.badge}</span> : null}
+              {n.badge ? <span className="absolute -top-0.5 right-0.5 text-[8px] font-extrabold rounded-full px-1 leading-tight bg-[#F00062] text-white">{n.badge}</span> : null}
             </button>
           );
         })}

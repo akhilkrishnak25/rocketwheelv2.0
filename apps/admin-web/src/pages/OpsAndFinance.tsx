@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  MapPin, Check, X, Truck, IndianRupee, Plus, Bell, Download, ShieldAlert,
+  MapPin, Check, X, Truck, IndianRupee, Plus, Bell, Download, ShieldAlert, Search,
 } from 'lucide-react';
 import { api, formatINR, resolveAsset } from '../lib/api';
 import { StatusBadge } from '../components/UI';
@@ -8,6 +8,7 @@ import { LeafletMap } from '../components/LeafletMap';
 
 export function CustomersView({ notify }: { notify: (m: string, t?: 'ok' | 'err') => void }) {
   const [customers, setCustomers] = useState<any[]>([]);
+  const [q, setQ] = useState('');
   async function load() { try { setCustomers(await api('/admin/customers')); } catch (e: any) { notify(e.message, 'err'); } }
   useEffect(() => { load(); }, []);
 
@@ -17,21 +18,32 @@ export function CustomersView({ notify }: { notify: (m: string, t?: 'ok' | 'err'
     load();
   }
 
+  const filtered = customers.filter((c) => !q || `${c.user?.fullName} ${c.user?.email} ${c.user?.phone}`.toLowerCase().includes(q.toLowerCase()));
+
   return (
     <div className="space-y-4">
-      <h2 className="text-xl font-bold">Customers</h2>
-      <div className="rw-card overflow-x-auto">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-xl font-extrabold text-[#0F172A] dark:text-white">Customers</h2>
+          <p className="text-xs text-slate-500">{filtered.length} registered accounts</p>
+        </div>
+        <div className="relative w-full sm:w-64">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input className="rw-input !pl-9 py-2 text-xs" placeholder="Search name, email or phone..." value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+      </div>
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500 text-left">
+          <thead className="bg-slate-50 dark:bg-slate-800/70 text-[11px] font-bold uppercase tracking-wider text-slate-500 text-left">
             <tr>
               <th className="px-4 py-3">Name</th><th className="px-4 py-3">Contact</th>
               <th className="px-4 py-3">Orders</th><th className="px-4 py-3">Addresses</th>
               <th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y">
-            {customers.map((c) => (
-              <tr key={c.id}>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {filtered.map((c) => (
+              <tr key={c.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
                 <td className="px-4 py-3 font-semibold">{c.user?.fullName}</td>
                 <td className="px-4 py-3 text-xs text-slate-600">{c.user?.email}<br />{c.user?.phone}</td>
                 <td className="px-4 py-3">{c._count?.orders || 0}</td>
@@ -80,22 +92,27 @@ export function VendorsView({ approvalsOnly = false, notify }: { approvalsOnly?:
 
   return (
     <div className="space-y-4">
-      <h2 className="text-xl font-bold">{approvalsOnly ? 'Vendor Approvals & GPS Verification' : 'All Vendors'}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-xl font-extrabold text-[#0F172A] dark:text-white">{approvalsOnly ? 'Vendor Approvals & GPS Verification' : 'All Vendors'}</h2>
+          <p className="text-xs text-slate-500">{vendors.length} shops in view</p>
+        </div>
+      </div>
       <div className="grid lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 rw-card overflow-x-auto">
+        <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500 text-left">
+            <thead className="bg-slate-50 dark:bg-slate-800/70 text-[11px] font-bold uppercase tracking-wider text-slate-500 text-left">
               <tr>
                 <th className="px-4 py-3">Shop</th><th className="px-4 py-3">Location</th>
                 <th className="px-4 py-3">Products / Orders</th><th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Inspect</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {vendors.length === 0 ? (
                 <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500 text-sm">No vendors in this queue.</td></tr>
               ) : vendors.map((v) => (
-                <tr key={v.id} className={selected?.id === v.id ? 'bg-indigo-50/40' : ''}>
+                <tr key={v.id} className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition ${selected?.id === v.id ? 'bg-indigo-50/60 dark:bg-indigo-950/40' : ''}`}>
                   <td className="px-4 py-3">
                     <p className="font-semibold">{v.shopName}</p>
                     <p className="text-xs text-slate-500">{v.ownerName} · {v.mobile}</p>
@@ -170,19 +187,24 @@ export function DeliveryPartnersView({ notify }: { notify: (m: string, t?: 'ok' 
 
   return (
     <div className="space-y-4">
-      <h2 className="text-xl font-bold">Delivery Partners</h2>
-      <div className="rw-card overflow-x-auto">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-xl font-extrabold text-[#0F172A] dark:text-white">Delivery Partners</h2>
+          <p className="text-xs text-slate-500">{partners.length} fleet partners</p>
+        </div>
+      </div>
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500 text-left">
+          <thead className="bg-slate-50 dark:bg-slate-800/70 text-[11px] font-bold uppercase tracking-wider text-slate-500 text-left">
             <tr>
               <th className="px-4 py-3">Rider</th><th className="px-4 py-3">Vehicle</th>
               <th className="px-4 py-3">Online</th><th className="px-4 py-3">Deliveries / Earnings</th>
               <th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {partners.map((p) => (
-              <tr key={p.id}>
+              <tr key={p.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
                 <td className="px-4 py-3"><p className="font-semibold">{p.fullName}</p><p className="text-xs text-slate-500">{p.mobile}</p></td>
                 <td className="px-4 py-3 text-xs">{p.vehicleType} · {p.vehicleRegistration || '—'}</td>
                 <td className="px-4 py-3">{p.isOnline ? <span className="text-emerald-600 font-semibold text-xs">● Online</span> : <span className="text-slate-400 text-xs">Offline</span>}</td>
@@ -237,25 +259,27 @@ export function OrdersView({ notify }: { notify: (m: string, t?: 'ok' | 'err') =
         <h2 className="text-xl font-bold">Orders & Multi-Vendor Suborders</h2>
         <button className="rw-btn-ghost py-1.5 text-xs" onClick={load}>Refresh</button>
       </div>
-      <div className="grid lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 rw-card overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500 text-left">
+      <div className="grid lg:grid-cols-3 gap-4 items-start">
+        <div className="lg:col-span-2 min-w-0 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="bg-slate-50 dark:bg-slate-800/70 text-[10px] font-bold uppercase tracking-wider text-slate-500 text-left">
               <tr>
-                <th className="px-4 py-3">Suborder</th><th className="px-4 py-3">Shop</th>
-                <th className="px-4 py-3">Customer</th><th className="px-4 py-3">Total</th>
-                <th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Details</th>
+                <th className="px-3 py-2.5">Suborder</th><th className="px-3 py-2.5">Shop</th>
+                <th className="px-3 py-2.5">Customer</th><th className="px-3 py-2.5">Total</th>
+                <th className="px-3 py-2.5">Status</th><th className="px-3 py-2.5 text-right">Details</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
-              {orders.map((o) => (
-                <tr key={o.id} className={selected?.id === o.id ? 'bg-indigo-50/40' : ''}>
-                  <td className="px-4 py-3 font-mono text-xs font-semibold">{o.subOrderNumber}</td>
-                  <td className="px-4 py-3 text-xs">{o.vendor?.shopName}</td>
-                  <td className="px-4 py-3 text-xs">{o.order?.customer?.user?.fullName}</td>
-                  <td className="px-4 py-3 font-semibold">{formatINR(o.totalAmount)}</td>
-                  <td className="px-4 py-3"><StatusBadge status={o.status} /></td>
-                  <td className="px-4 py-3 text-right"><button className="rw-btn-ghost py-1 px-2 text-xs" onClick={() => setSelected(o)}>Inspect</button></td>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {orders.length === 0 ? (
+                <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-400">No orders found.</td></tr>
+              ) : orders.map((o) => (
+                <tr key={o.id} className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition ${selected?.id === o.id ? 'bg-indigo-50/60 dark:bg-indigo-950/40' : ''}`}>
+                  <td className="px-3 py-2.5 font-mono text-[11px] font-semibold whitespace-nowrap">{o.subOrderNumber}</td>
+                  <td className="px-3 py-2.5 text-xs truncate max-w-[140px]">{o.vendor?.shopName}</td>
+                  <td className="px-3 py-2.5 text-xs truncate max-w-[110px]">{o.order?.customer?.user?.fullName}</td>
+                  <td className="px-3 py-2.5 font-semibold whitespace-nowrap">{formatINR(o.totalAmount)}</td>
+                  <td className="px-3 py-2.5"><StatusBadge status={o.status} /></td>
+                  <td className="px-3 py-2.5 text-right whitespace-nowrap"><button className="rw-btn-ghost py-1 px-2 text-xs" onClick={() => setSelected(o)}>Inspect</button></td>
                 </tr>
               ))}
             </tbody>

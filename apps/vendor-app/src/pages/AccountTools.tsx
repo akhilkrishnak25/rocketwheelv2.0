@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Sparkles, Mic, Barcode, Store, Users, Star, LifeBuoy, Shield, MapPin, LogOut,
-  Plus, Trash2, Printer, Send,
+  Plus, Trash2, Printer, Send, ChevronRight,
 } from 'lucide-react';
 import { api, formatINR } from '../lib/api';
 import { LeafletMap } from '../../../admin-web/src/components/LeafletMap';
@@ -107,31 +107,37 @@ export function AccountTab({ vendor, products, t, lang, setLang, dark, setDark, 
     ];
     return (
       <div className="space-y-4">
-        <div className="rw-card p-4 flex items-center justify-between">
-          <div>
-            <p className="font-bold">{vendor?.shopName}</p>
-            <p className="text-xs text-slate-500">{vendor?.ownerName} • {vendor?.mobile}</p>
+        <div className="rw-card p-4 space-y-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-orange-50 dark:bg-orange-950/50 text-[#FF6B00] flex items-center justify-center font-display font-extrabold text-base shrink-0">
+              {(vendor?.shopName || 'R')[0]}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="font-display font-extrabold text-sm leading-snug break-words">{vendor?.shopName}</p>
+              <p className="text-xs text-slate-500 mt-0.5 break-words">{vendor?.ownerName} • {vendor?.mobile}</p>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <button onClick={() => setLang(lang === 'en' ? 'te' : 'en')} className="rw-btn-ghost py-1.5 px-2.5 text-xs font-bold">{lang === 'en' ? 'తెలుగు' : 'EN'}</button>
-            <button onClick={() => setDark(!dark)} className="rw-btn-ghost py-1.5 px-2.5 text-xs">{dark ? '☀' : '🌙'}</button>
+          <div className="flex gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <button onClick={() => setLang(lang === 'en' ? 'te' : 'en')} className="rw-btn-ghost flex-1 py-1.5 px-2.5 text-xs font-bold">{lang === 'en' ? 'Switch to తెలుగు' : 'Switch to English'}</button>
+            <button onClick={() => setDark(!dark)} className="rw-btn-ghost py-1.5 px-3 text-xs">{dark ? '☀ Light' : '🌙 Dark'}</button>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="rw-card divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
           {cards.map((c) => {
             const Icon = c.icon;
             return (
-              <button key={c.id} onClick={() => setSection(c.id as any)} className="rw-card p-4 text-left space-y-2 hover:border-[#FF6B00] transition">
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${c.color}`}><Icon className="w-5 h-5" /></div>
-                <div>
-                  <p className="font-bold text-xs">{c.label}</p>
-                  <p className="text-[10px] text-slate-500">{c.sub}</p>
+              <button key={c.id} onClick={() => setSection(c.id as any)} className="w-full px-4 py-3.5 flex items-center gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${c.color}`}><Icon className="w-5 h-5" /></div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-xs text-slate-900 dark:text-white">{c.label}</p>
+                  <p className="text-[11px] text-slate-500 truncate">{c.sub}</p>
                 </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               </button>
             );
           })}
         </div>
-        <button onClick={onLogout} className="w-full py-3 rounded-xl bg-rose-50 text-rose-600 font-bold text-xs flex items-center justify-center gap-2"><LogOut className="w-4 h-4" /> {t.logout}</button>
+        <button onClick={onLogout} className="w-full py-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 font-bold text-xs flex items-center justify-center gap-2 border border-rose-100 dark:border-rose-900/50"><LogOut className="w-4 h-4" /> {t.logout}</button>
       </div>
     );
   }

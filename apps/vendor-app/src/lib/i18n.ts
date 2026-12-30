@@ -52,6 +52,12 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     salesTrend: 'Sales Trend',
     recentOrders: 'Recent Orders',
     bestSelling: 'Best-Selling Products',
+    acceptingOrders: 'Accepting Orders',
+    currentlyClosed: 'Currently Closed',
+    daily: 'Daily',
+    weekly: 'Weekly',
+    monthly: 'Monthly',
+    allStocked: 'All items well stocked!',
   },
   te: {
     appName: 'రాకెట్ వీల్ వెండర్',
@@ -104,6 +110,12 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     salesTrend: 'అమ్మకాల ధోరణి',
     recentOrders: 'ఇటీవలి ఆర్డర్లు',
     bestSelling: 'అత్యధికంగా అమ్ముడైనవి',
+    acceptingOrders: 'ఆర్డర్లు స్వీకరిస్తున్నాం',
+    currentlyClosed: 'ప్రస్తుతం మూసివేయబడింది',
+    daily: 'రోజువారీ',
+    weekly: 'వారపు',
+    monthly: 'నెలవారీ',
+    allStocked: 'అన్ని వస్తువులు అందుబాటులో ఉన్నాయి!',
   },
 };
 

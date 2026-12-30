@@ -153,21 +153,21 @@ export default function App() {
 
   if (checking) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#0F172A] text-white">
-        <BrandLogo size="lg" />
-        <p className="text-sm text-slate-300 animate-pulse font-display font-semibold">Initializing RocketWheel Control Center...</p>
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-[#F7F8FC] dark:bg-[#0F172A] text-slate-800 dark:text-white">
+        <BrandLogo size="lg" variant="blue" />
+        <p className="text-sm text-slate-500 dark:text-slate-300 animate-pulse font-display font-semibold">Initializing RocketWheel Control Center...</p>
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0F172A] via-[#1B1BAE] to-[#F00062] p-4">
-        <form onSubmit={handleLogin} className="w-full max-w-md rw-card p-8 space-y-5 shadow-2xl rw-fade-up">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F8FC] dark:bg-[#0F172A] p-4">
+        <form onSubmit={handleLogin} className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-8 space-y-5 shadow-sm rw-fade-up">
           <div className="text-center space-y-3">
-            <div className="flex justify-center"><BrandLogo size="lg" /></div>
+            <div className="flex justify-center"><BrandLogo size="lg" variant="blue" /></div>
             <div>
-              <span className="inline-block text-[10px] font-extrabold uppercase tracking-[0.18em] text-rwBlue bg-indigo-50 px-2.5 py-0.5 rounded-full">Enterprise Control Center</span>
+              <span className="inline-block text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#2525D9] bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/70 dark:border-indigo-900 px-2.5 py-0.5 rounded-full">Enterprise Control Center</span>
               <h1 className="font-display text-2xl font-extrabold text-[#0F172A] dark:text-white mt-2">ROCKET WHEEL ADMIN</h1>
               <p className="text-xs text-slate-500 mt-0.5">Super Admin & Scoped Sub-Admin Operations</p>
             </div>
@@ -195,14 +195,14 @@ export default function App() {
   }
 
   const renderSidebar = (isMobile = false) => (
-    <div className="h-full flex flex-col bg-[#0F172A] text-slate-200">
-      <div className="p-4 border-b border-slate-800 flex items-center justify-between gap-2.5">
+    <div className="h-full flex flex-col bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200">
+      <div className="h-16 px-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
-          <BrandLogo size="sm" />
+          <BrandLogo size="sm" variant="blue" />
           {(sidebarOpen || isMobile) && (
             <div className="min-w-0">
-              <p className="font-display text-sm font-extrabold text-white truncate">RocketWheel</p>
-              <p className="text-[10px] font-semibold text-rwOrange uppercase tracking-wider">Enterprise Hub</p>
+              <p className="font-display text-sm font-extrabold text-[#0F172A] dark:text-white truncate">RocketWheel</p>
+              <p className="text-[10px] font-bold text-[#2525D9] dark:text-[#FFA52B] uppercase tracking-wider">Admin Console</p>
             </div>
           )}
         </div>
@@ -214,8 +214,8 @@ export default function App() {
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
-              className="w-full rounded-xl bg-slate-800/80 border border-slate-700/80 pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-slate-400 outline-none focus:border-rwBlue"
-              placeholder="Jump to module..."
+              className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-[#2525D9]"
+              placeholder="Find module..."
               value={navQuery}
               onChange={(e) => setNavQuery(e.target.value)}
             />
@@ -230,9 +230,9 @@ export default function App() {
           );
           if (allowed.length === 0) return null;
           return (
-            <div key={group.label} className="space-y-1">
+            <div key={group.label} className="space-y-0.5">
               {(sidebarOpen || isMobile) && (
-                <p className="px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">{group.label}</p>
+                <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">{group.label}</p>
               )}
               {allowed.map((item) => {
                 const Icon = item.icon;
@@ -244,11 +244,11 @@ export default function App() {
                     title={item.label}
                     className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition ${
                       isActive
-                        ? 'bg-gradient-to-r from-[#2525D9] to-[#3B3BF0] text-white shadow-rwFloat'
-                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                        ? 'bg-indigo-50 text-[#2525D9] dark:bg-[#2525D9]/25 dark:text-indigo-200 font-bold'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    <Icon className="w-4 h-4 shrink-0" />
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#2525D9] dark:text-indigo-300' : 'text-slate-400'}`} />
                     {(sidebarOpen || isMobile) && <span className="truncate">{item.label}</span>}
                   </button>
                 );
@@ -258,10 +258,10 @@ export default function App() {
         })}
       </nav>
 
-      <div className="p-3 border-t border-slate-800">
+      <div className="p-3 border-t border-slate-200/80 dark:border-slate-800">
         <button
           onClick={() => { clearTokens(); setUser(null); }}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-rose-400 hover:bg-rose-500/15 transition"
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition"
         >
           <LogOut className="w-4 h-4" />
           {(sidebarOpen || isMobile) && 'Sign Out'}
@@ -272,8 +272,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex bg-[#F7F8FC] dark:bg-[#0F172A]">
-      {/* Desktop Collapsible Navy Sidebar */}
-      <aside className={`${sidebarOpen ? 'w-64' : 'w-[72px]'} hidden md:block shrink-0 transition-all duration-200 border-r border-slate-800`}>
+      {/* Desktop Collapsible Clean White Sidebar */}
+      <aside className={`${sidebarOpen ? 'w-64' : 'w-[72px]'} hidden md:block shrink-0 transition-all duration-200 border-r border-slate-200/80 dark:border-slate-800`}>
         {renderSidebar(false)}
       </aside>
 
@@ -317,16 +317,16 @@ export default function App() {
 
           {active === 'dashboard' && stats && (
             <div className="space-y-6">
-              {/* Executive Gradient Banner */}
-              <div className="rounded-3xl bg-gradient-to-r from-[#2525D9] via-[#1B1BAE] to-[#0F172A] p-6 text-white flex flex-wrap items-center justify-between gap-4 shadow-rwFloat">
+              {/* Clean SaaS Executive Header */}
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-rwOrange flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5" /> Executive Overview</p>
-                  <h2 className="font-display text-2xl font-extrabold">Welcome back, {user.fullName.split(' ')[0]}</h2>
-                  <p className="text-xs text-white/75">Live multi-vendor operations powered by Neon PostgreSQL & Socket.IO</p>
+                  <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#2525D9] dark:text-indigo-400 flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5" /> Executive Overview</p>
+                  <h2 className="font-display text-2xl font-extrabold text-[#0F172A] dark:text-white">Welcome back, {user.fullName.split(' ')[0]}</h2>
+                  <p className="text-xs text-slate-500">Live multi-vendor operations powered by Neon PostgreSQL & Socket.IO</p>
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={() => setActive('orders')} className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold transition">Live Orders</button>
-                  <button onClick={() => setActive('vendor-approvals')} className="px-4 py-2 rounded-xl bg-rwPink hover:brightness-110 text-xs font-bold transition">Approvals ({stats.kpis.pendingVendors})</button>
+                  <button onClick={() => setActive('orders')} className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition">Live Orders</button>
+                  <button onClick={() => setActive('vendor-approvals')} className="px-4 py-2 rounded-xl bg-[#2525D9] hover:brightness-110 text-white text-xs font-bold transition shadow-sm">Approvals ({stats.kpis.pendingVendors})</button>
                 </div>
               </div>
 
@@ -360,9 +360,9 @@ export default function App() {
                   <h3 className="font-display font-bold text-sm mb-4">Category Catalog Distribution</h3>
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={stats.charts.categoryPerformance}>
+                      <BarChart data={stats.charts.categoryPerformance} margin={{ bottom: 20 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke={dark ? '#334155' : '#e2e8f0'} />
-                        <XAxis dataKey="name" fontSize={10} stroke={dark ? '#94a3b8' : '#64748b'} />
+                        <XAxis dataKey="name" interval={0} angle={-22} textAnchor="end" height={48} fontSize={10} stroke={dark ? '#94a3b8' : '#64748b'} />
                         <YAxis fontSize={12} stroke={dark ? '#94a3b8' : '#64748b'} />
                         <Tooltip contentStyle={{ backgroundColor: dark ? '#0F172A' : '#FFFFFF', borderRadius: 12, border: 'none', boxShadow: '0 10px 25px rgba(0,0,0,0.12)' }} />
                         <Bar dataKey="products" fill="#F00062" radius={[8, 8, 0, 0]} name="Products" />

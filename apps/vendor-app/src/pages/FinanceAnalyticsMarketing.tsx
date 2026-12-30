@@ -22,13 +22,17 @@ export function EarningsTab({ t, notify }: any) {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-slate-900 text-white p-5 space-y-2 shadow-lg">
-        <p className="text-[11px] uppercase tracking-wider text-orange-300 font-bold">{t.pendingSettlement}</p>
-        <p className="text-3xl font-extrabold">{formatINR(summary.pendingSettlement)}</p>
-        <p className="text-xs text-slate-300">Available Balance: {formatINR(summary.availableBalance)} • Settled: {formatINR(summary.completedSettlements)}</p>
-        <button onClick={() => downloadWithAuth('/vendor-hub/earnings/export', 'rocketwheel-payment-statement.xlsx')} className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FF6B00] text-white text-xs font-bold">
-          <Download className="w-3.5 h-3.5" /> {t.downloadStatement}
-        </button>
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 space-y-3 shadow-sm">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] uppercase tracking-wider text-[#FF6B00] font-extrabold">{t.pendingSettlement}</p>
+            <p className="font-display text-3xl font-extrabold text-[#0F172A] dark:text-white tabular-nums mt-0.5">{formatINR(summary.pendingSettlement)}</p>
+            <p className="text-xs text-slate-500 mt-1">Available Balance: <b className="text-emerald-600">{formatINR(summary.availableBalance)}</b> • Settled: <b>{formatINR(summary.completedSettlements)}</b></p>
+          </div>
+          <button onClick={() => downloadWithAuth('/vendor-hub/earnings/export', 'rocketwheel-payment-statement.xlsx')} className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FF6B00] text-white text-xs font-bold shadow-sm">
+            <Download className="w-3.5 h-3.5" /> Export
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 text-xs">

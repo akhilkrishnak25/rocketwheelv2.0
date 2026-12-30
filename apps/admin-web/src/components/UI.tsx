@@ -1,13 +1,25 @@
 import React from 'react';
 
-export function BrandLogo({ size = 'md', className = '' }: { size?: 'sm' | 'md' | 'lg'; className?: string }) {
+export function BrandLogo({ size = 'md', variant = 'blue', className = '' }: { size?: 'sm' | 'md' | 'lg'; variant?: 'blue' | 'light'; className?: string }) {
   const dims = {
     sm: 'h-9 w-9 rounded-xl',
     md: 'h-11 w-11 rounded-xl',
     lg: 'h-16 w-16 rounded-2xl',
   };
+  if (variant === 'light') {
+    return (
+      <div className={`bg-white rounded-xl px-2 py-1 border border-slate-200/80 shrink-0 flex items-center justify-center overflow-hidden ${size === 'lg' ? 'h-14 w-44' : size === 'md' ? 'h-11 w-32' : 'h-9 w-28'} ${className}`}>
+        <img
+          src="/brand/rocketwheel-logo-light.jpg"
+          alt="RocketWheel"
+          className="h-full w-auto object-contain select-none"
+          draggable={false}
+        />
+      </div>
+    );
+  }
   return (
-    <div className={`${dims[size]} bg-[#2525D9] overflow-hidden shadow-rwFloat shrink-0 flex items-center justify-center ring-1 ring-white/20 ${className}`}>
+    <div className={`${dims[size]} bg-[#2525D9] overflow-hidden shadow-sm shrink-0 flex items-center justify-center ring-1 ring-black/5 ${className}`}>
       <img
         src="/brand/rocketwheel-logo-blue.jpg"
         alt="RocketWheel"
@@ -51,19 +63,19 @@ export function StatCard({
   accent?: 'blue' | 'pink' | 'orange' | 'emerald';
 }) {
   const colors = {
-    blue: 'bg-gradient-to-br from-[#2525D9] to-[#4A4AF5] text-white shadow-sm',
-    pink: 'bg-gradient-to-br from-[#F00062] to-[#FF3B8B] text-white shadow-sm',
-    orange: 'bg-gradient-to-br from-[#FF6B00] to-[#FFA52B] text-white shadow-sm',
-    emerald: 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm',
+    blue: 'bg-indigo-50 text-[#2525D9] dark:bg-indigo-950/60 dark:text-indigo-300',
+    pink: 'bg-rose-50 text-[#F00062] dark:bg-rose-950/60 dark:text-rose-300',
+    orange: 'bg-orange-50 text-[#FF6B00] dark:bg-orange-950/60 dark:text-orange-300',
+    emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300',
   };
   return (
-    <div className="rw-card-hover p-5 flex items-start justify-between gap-3">
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 flex items-start justify-between gap-3 hover:border-slate-300 dark:hover:border-slate-700 transition">
       <div className="min-w-0">
         <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{label}</p>
         <p className="mt-2 font-display text-2xl font-extrabold text-[#0F172A] dark:text-white truncate tabular-nums">{value}</p>
         {sub && <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">{sub}</p>}
       </div>
-      <div className={`p-3 rounded-2xl shrink-0 ${colors[accent]}`}>
+      <div className={`p-2.5 rounded-xl shrink-0 ${colors[accent]}`}>
         <Icon className="w-5 h-5" />
       </div>
     </div>

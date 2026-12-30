@@ -21,27 +21,27 @@ export function HomeTab({
 
   return (
     <div className="space-y-4">
-      {/* Status Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-[#FF6B00] to-[#FFA52B] p-4 text-white shadow-md flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[11px] uppercase tracking-wider font-bold opacity-90">{vendor.categoryName}</p>
-          <h2 className="text-lg font-extrabold leading-tight">{vendor.shopName}</h2>
-          <p className="text-xs opacity-90 flex items-center gap-2 mt-0.5">
-            <span className="inline-flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-white" /> {vendor.rating} ({vendor.ratingCount})</span>
+      {/* Clean Merchant Status Control Card */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[10px] uppercase tracking-wider font-extrabold text-[#FF6B00]">{vendor.categoryName}</p>
+          <h2 className="font-display text-lg font-extrabold text-[#0F172A] dark:text-white leading-tight truncate">{vendor.shopName}</h2>
+          <p className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
+            <span className="inline-flex items-center gap-1 font-semibold text-amber-600"><Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" /> {vendor.rating} ({vendor.ratingCount})</span>
             <span>•</span>
-            <span>{vendor.status.replace(/_/g, ' ')}</span>
+            <span className="font-medium">{vendor.status.replace(/_/g, ' ')}</span>
           </p>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={onToggleRush}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 transition ${vendor.rushHourMode ? 'bg-rose-600 text-white' : 'bg-white/20 text-white hover:bg-white/30'}`}
+            className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1 border transition ${vendor.rushHourMode ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}
           >
             <Flame className="w-3.5 h-3.5" /> {t.rushHour}
           </button>
           <button
             onClick={onToggleOpen}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold shadow ${vendor.isOpen && !vendor.emergencyClosed ? 'bg-white text-emerald-700' : 'bg-slate-900 text-white'}`}
+            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${vendor.isOpen && !vendor.emergencyClosed ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-900 text-white'}`}
           >
             {vendor.isOpen && !vendor.emergencyClosed ? `● ${t.shopOpen}` : t.shopClosed}
           </button>
@@ -104,8 +104,8 @@ export function HomeTab({
           <h3 className="font-bold text-sm flex items-center gap-1.5"><TrendingUp className="w-4 h-4 text-[#FF6B00]" /> {t.salesTrend || 'Sales Trend'}</h3>
           <div className="flex bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 text-[11px] font-semibold">
             {(['daily', 'weekly', 'monthly'] as const).map((r) => (
-              <button key={r} onClick={() => setRange(r)} className={`px-2.5 py-1 rounded-md capitalize ${range === r ? 'bg-[#FF6B00] text-white' : 'text-slate-600 dark:text-slate-300'}`}>
-                {r}
+              <button key={r} onClick={() => setRange(r)} className={`px-2.5 py-1 rounded-md ${range === r ? 'bg-[#FF6B00] text-white' : 'text-slate-600 dark:text-slate-300'}`}>
+                {t[r] || r}
               </button>
             ))}
           </div>
@@ -131,7 +131,7 @@ export function HomeTab({
             <span className="text-[10px] font-bold text-rose-600">{kpis.expiringSoonCount} {t.expiringSoon}</span>
           </div>
           {lowStockProducts.length === 0 ? (
-            <p className="text-xs text-slate-400">All items well stocked!</p>
+            <p className="text-xs text-slate-400">{t.allStocked || 'All items well stocked!'}</p>
           ) : lowStockProducts.map((p: any) => (
             <div key={p.id} className="flex justify-between text-xs border-b border-slate-100 dark:border-slate-800 pb-1.5 last:border-0">
               <span className="truncate font-medium">{p.name}</span>
@@ -204,21 +204,36 @@ export function OrdersTab({ orders, t, notify, onRefresh, onOpenMod }: any) {
 
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input className="rw-input !pl-9 py-2 text-xs" placeholder="Search Order ID or Customer..." value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-        <select className="rw-input w-36 py-2 text-xs" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="ALL">All Status</option>
-          <option value="VENDOR_NOTIFIED">New</option>
-          <option value="ACCEPTED_BY_VENDOR">Accepted</option>
-          <option value="AWAITING_CUSTOMER_APPROVAL">Awaiting Approval</option>
-          <option value="PREPARING">Preparing</option>
-          <option value="READY_FOR_PICKUP">Ready</option>
-          <option value="ON_THE_WAY">On The Way</option>
-          <option value="DELIVERED">Delivered</option>
-        </select>
+      <div className="relative">
+        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <input className="rw-input !pl-10 py-2.5 text-xs" placeholder="Search Order ID or Customer..." value={search} onChange={(e) => setSearch(e.target.value)} />
+      </div>
+      <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+        {[
+          ['ALL', 'All'],
+          ['VENDOR_NOTIFIED', 'New'],
+          ['ACCEPTED_BY_VENDOR', 'Accepted'],
+          ['AWAITING_CUSTOMER_APPROVAL', 'Awaiting'],
+          ['PREPARING', 'Preparing'],
+          ['READY_FOR_PICKUP', 'Ready'],
+          ['ON_THE_WAY', 'On Way'],
+          ['DELIVERED', 'Delivered'],
+        ].map(([key, label]) => {
+          const count = key === 'ALL' ? orders.length : orders.filter((x: any) => x.status === key).length;
+          return (
+            <button
+              key={key}
+              onClick={() => setStatusFilter(key)}
+              className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition ${
+                statusFilter === key
+                  ? 'bg-[#FF6B00] text-white shadow-sm'
+                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {label}{count > 0 ? ` (${count})` : ''}
+            </button>
+          );
+        })}
       </div>
 
       {filtered.length === 0 ? (
