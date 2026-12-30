@@ -7,7 +7,7 @@ import {
   CreditCard, Smartphone, Banknote, ShieldCheck, ArrowRight,
 } from 'lucide-react';
 import { createApi } from './lib/api';
-import { LeafletMap } from '../../admin-web/src/components/LeafletMap';
+import { LeafletMap } from './components/LeafletMap';
 import { FoodHome, RestaurantDetailView } from './pages/FoodHome';
 import { GroceryHome } from './pages/GroceryHome';
 

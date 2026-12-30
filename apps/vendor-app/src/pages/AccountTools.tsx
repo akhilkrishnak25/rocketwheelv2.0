@@ -4,7 +4,7 @@ import {
   Plus, Trash2, Printer, Send, ChevronRight,
 } from 'lucide-react';
 import { api, formatINR } from '../lib/api';
-import { LeafletMap } from '../../../admin-web/src/components/LeafletMap';
+import { LeafletMap } from '../components/LeafletMap';
 
 export function AccountTab({ vendor, products, t, lang, setLang, dark, setDark, notify, onRefresh, onLogout }: any) {
   const [section, setSection] = useState<'menu' | 'ai' | 'pos' | 'shop' | 'branches' | 'staff' | 'reviews' | 'support' | 'security'>('menu');

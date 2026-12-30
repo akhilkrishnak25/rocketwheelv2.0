@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { API_URL, api, clearTokens, formatINR, getToken, setTokens } from './lib/api';
 import { playRocketWheelOrderChime } from './lib/sound';
-import { LeafletMap } from '../../admin-web/src/components/LeafletMap';
+import { LeafletMap } from './components/LeafletMap';
 import { GrabOrdersTab, GrabEarningsTab, GrabCashTab, GrabReportsTab, GrabProfileTab } from './pages/GrabModules';
 
 type TabId = 'home' | 'orders' | 'earnings' | 'cash' | 'reports' | 'profile';

@@ -1,0 +1,16 @@
+{
+  "name": "RocketWheel Vendor",
+  "short_name": "RW Vendor",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FF6B00",
+  "icons": [
+    {
+      "src": "/brand/rocketwheel-logo-blue.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

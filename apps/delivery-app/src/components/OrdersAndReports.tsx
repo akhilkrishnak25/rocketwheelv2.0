@@ -4,7 +4,7 @@ import {
   RefreshCw, ClipboardList, Calendar,
 } from 'lucide-react';
 import { api, formatINR, getToken, API_BASE } from '../lib/api';
-import { LeafletMap } from '../../../admin-web/src/components/LeafletMap';
+import { LeafletMap } from './LeafletMap';
 
 function OrderStatusChip({ status }: { status: string }) {
   const map: Record<string, string> = {

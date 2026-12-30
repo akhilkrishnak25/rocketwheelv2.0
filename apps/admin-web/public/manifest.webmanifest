@@ -1,0 +1,16 @@
+{
+  "name": "RocketWheel Admin",
+  "short_name": "RW Admin",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F8FC",
+  "theme_color": "#2525D9",
+  "icons": [
+    {
+      "src": "/brand/rocketwheel-logo-blue.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

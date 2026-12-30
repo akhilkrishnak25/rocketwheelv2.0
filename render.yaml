@@ -32,10 +32,9 @@ services:
         value: 15m
       - key: JWT_REFRESH_EXPIRES_IN
         value: 7d
-      # Includes Capacitor Android WebView origins (http://localhost, https://localhost, capacitor://localhost)
-      # Append your deployed Admin Web URL here (comma-separated) if you host apps/admin-web.
+      # Includes Capacitor Android WebView origins + deployed Render Static Site frontends
       - key: CORS_ORIGINS
-        value: http://localhost,https://localhost,capacitor://localhost,http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176
+        value: http://localhost,https://localhost,capacitor://localhost,http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,https://rocketwheel-admin.onrender.com,https://rocketwheel-customer.onrender.com,https://rocketwheel-vendor.onrender.com,https://rocketwheel-delivery.onrender.com
       # Update this if Render assigns a different service URL or you attach a custom domain
       - key: PUBLIC_API_URL
         value: https://rocketwheel-api.onrender.com
@@ -62,3 +61,66 @@ services:
         value: ""
       - key: GOOGLE_MAPS_API_KEY
         value: ""
+
+  # =========================================================
+  # FRONTEND STATIC SITES (Free Tier, Auto-Deploy on Git Push)
+  # =========================================================
+  - type: web
+    name: rocketwheel-admin
+    runtime: static
+    rootDir: apps/admin-web
+    buildCommand: npm install --include=dev && npm run build
+    staticPublishPath: dist
+    autoDeploy: true
+    envVars:
+      - key: VITE_API_URL
+        value: https://rocketwheel-api.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+  - type: web
+    name: rocketwheel-customer
+    runtime: static
+    rootDir: apps/customer-app
+    buildCommand: npm install --include=dev && npm run build
+    staticPublishPath: dist
+    autoDeploy: true
+    envVars:
+      - key: VITE_API_URL
+        value: https://rocketwheel-api.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+  - type: web
+    name: rocketwheel-vendor
+    runtime: static
+    rootDir: apps/vendor-app
+    buildCommand: npm install --include=dev && npm run build
+    staticPublishPath: dist
+    autoDeploy: true
+    envVars:
+      - key: VITE_API_URL
+        value: https://rocketwheel-api.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+  - type: web
+    name: rocketwheel-delivery
+    runtime: static
+    rootDir: apps/delivery-app
+    buildCommand: npm install --include=dev && npm run build
+    staticPublishPath: dist
+    autoDeploy: true
+    envVars:
+      - key: VITE_API_URL
+        value: https://rocketwheel-api.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

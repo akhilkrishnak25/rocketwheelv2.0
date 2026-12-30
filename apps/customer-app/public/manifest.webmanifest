@@ -1,0 +1,16 @@
+{
+  "name": "RocketWheel",
+  "short_name": "RocketWheel",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#2525D9",
+  "icons": [
+    {
+      "src": "/brand/rocketwheel-logo-blue.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}
