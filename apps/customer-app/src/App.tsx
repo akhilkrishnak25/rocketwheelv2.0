@@ -1,23 +1,31 @@
 import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import {
-  Home, Search, Heart, Package, User, MapPin, Star, Clock, Plus, Minus,
-  Tag, CheckCircle2, AlertTriangle, Navigation, X, LogOut, Moon, Sun,
-  UtensilsCrossed, ShoppingBasket, ShoppingCart, ChevronRight, RotateCcw,
-  CreditCard, Smartphone, Banknote, ShieldCheck, ArrowRight,
+  Home, LayoutGrid, RotateCcw, Percent, Search, Heart, Package, User, MapPin,
+  Star, Plus, Minus, CheckCircle2, AlertTriangle, Navigation, X, LogOut,
+  Moon, Sun, ShoppingCart, ChevronDown, Tag,
 } from 'lucide-react';
 import { createApi } from './lib/api';
 import { LeafletMap } from './components/LeafletMap';
 import { FoodHome, RestaurantDetailView } from './pages/FoodHome';
-import { GroceryHome } from './pages/GroceryHome';
+import { QuickHomeGrid } from './pages/QuickHomeGrid';
+import { SplitCatalogView } from './pages/SplitCatalogView';
+import { CheckoutView, PaymentView } from './pages/CheckoutFlow';
 
 const { API_URL, getToken, setTokens, clearTokens, api, resolveAsset, formatINR } = createApi('customer');
 
 const ORDER_STEPS = ['ORDER_PLACED', 'ACCEPTED_BY_VENDOR', 'PREPARING', 'READY_FOR_PICKUP', 'ON_THE_WAY', 'DELIVERED'];
 
 export default function App() {
-  const [mode, setMode] = useState<'food' | 'grocery'>('food');
-  const [tab, setTab] = useState<'home' | 'saved' | 'cart' | 'orders' | 'profile'>('home');
+  const [topTab, setTopTab] = useState<'low_price' | 'groceries' | 'coupons' | 'food'>('groceries');
+  const [tab, setTab] = useState<'home' | 'buy_again' | 'offers' | 'orders' | 'cart' | 'saved' | 'profile'>('home');
+  const [catalogState, setCatalogState] = useState<{ open: boolean; categoryId: string; title: string }>({
+    open: false,
+    categoryId: '',
+    title: 'All Products',
+  });
+  const [showPayment, setShowPayment] = useState(false);
+  const [checkoutNotes, setCheckoutNotes] = useState('');
   const [dark, setDark] = useState(() => localStorage.getItem('rw_cust_theme') === 'dark');
   const [user, setUser] = useState<any>(null);
   const [coords, setCoords] = useState({ lat: 9.9612, lng: 76.2905, label: 'Ravipuram, Kochi' });
@@ -36,7 +44,6 @@ export default function App() {
   const [selectedAddrId, setSelectedAddrId] = useState('');
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number } | null>(null);
-  const [deliverySlot, setDeliverySlot] = useState('Express (20–30 mins)');
   const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'ONLINE' | 'COD'>('UPI');
   const [favs, setFavs] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem('rw_cust_favs') || '[]'); } catch { return []; }
@@ -88,7 +95,7 @@ export default function App() {
     const socket = io(API_URL, { auth: { token: getToken() } });
     socket.on('order:status_updated', () => { loadAuthedData(); notify('Order status updated'); });
     socket.on('order:modification_requested', (d: any) => {
-      loadAuthedData(); setTab('orders');
+      loadAuthedData(); setShowPayment(false); setCatalogState((s) => ({ ...s, open: false })); setTab('orders');
       notify(`Action required: ${d.shopName || 'Vendor'} suggested order changes`, true);
     });
     socket.on('delivery:location_update', () => loadAuthedData());
@@ -128,23 +135,40 @@ export default function App() {
     catch (err: any) { notify(err.message, true); }
   }
 
-  async function applyCoupon() {
+  async function applyCoupon(overrideCode?: string) {
+    const code = (overrideCode ?? couponCode).trim().toUpperCase();
+    if (!code) return notify('Enter a coupon code', true);
+    setCouponCode(code);
     try {
-      const res = await api('/customer/coupons/validate', { method: 'POST', body: JSON.stringify({ code: couponCode, subtotal: cart.subtotal }) });
+      if (!cart.subtotal) {
+        notify(`Code ${code} saved — add items to apply!`);
+        return;
+      }
+      const res = await api('/customer/coupons/validate', { method: 'POST', body: JSON.stringify({ code, subtotal: cart.subtotal }) });
       setAppliedCoupon({ code: res.coupon.code, discount: res.discount });
       notify(`Saved ${formatINR(res.discount)} with ${res.coupon.code}`);
     } catch (err: any) { notify(err.message, true); }
   }
 
-  async function checkout() {
+  async function placeOrder(methodOverride?: 'UPI' | 'ONLINE' | 'COD', notesOverride?: string) {
     if (!user) { setShowAuthModal(true); return; }
-    if (!selectedAddrId) { setTab('profile'); return notify('Please save/select a delivery address', true); }
+    if (!selectedAddrId) {
+      setShowPayment(false); setTab('profile');
+      return notify('Please save/select a delivery address', true);
+    }
+    const method = methodOverride || paymentMethod;
     try {
       const res = await api('/orders/checkout', {
         method: 'POST',
-        body: JSON.stringify({ addressId: selectedAddrId, paymentMethod, couponCode: appliedCoupon?.code || null, notes: deliverySlot }),
+        body: JSON.stringify({
+          addressId: selectedAddrId,
+          paymentMethod: method,
+          couponCode: appliedCoupon?.code || null,
+          notes: notesOverride ?? checkoutNotes ?? 'Express delivery',
+        }),
       });
-      setAppliedCoupon(null); setCouponCode('');
+      setAppliedCoupon(null); setCouponCode(''); setShowPayment(false); setCheckoutNotes('');
+      setCatalogState((s) => ({ ...s, open: false }));
       await loadAuthedData(); setTab('orders');
       notify(`Order ${res.order.orderNumber} placed!`);
     } catch (err: any) { notify(err.message, true); }
@@ -172,6 +196,19 @@ export default function App() {
   function openProduct(p: any) {
     setProductModal(p); setSelectedVariant(p.variants?.[0] || null); setQty(1);
     if (user) api(`/customer/recently-viewed/${p.id}`, { method: 'POST' }).catch(() => {});
+  }
+
+  function startVoiceSearch() {
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) { setShowSearch(true); return notify('Voice search not supported here'); }
+    const rec = new SR();
+    rec.lang = 'en-IN';
+    rec.onresult = (ev: any) => {
+      setSearchQuery(ev.results[0][0].transcript);
+      setShowSearch(true);
+    };
+    rec.start();
+    notify('Listening…');
   }
 
   async function respondModification(modId: string, action: 'ACCEPT_ALL' | 'REJECT_ALL') {
@@ -204,135 +241,187 @@ export default function App() {
     const c = home?.categories?.find((x: any) => x.id === p.categoryId);
     return foodSlugs.has((c?.slug || '').toLowerCase());
   });
-  const groceryProducts = allProducts.filter((p) => !foodDishes.some((d) => d.id === p.id));
 
   const cartQtyMap: Record<string, number> = {};
-  (cart.groups || []).forEach((g: any) => g.items.forEach((it: any) => { cartQtyMap[it.productId] = (cartQtyMap[it.productId] || 0) + it.quantity; }));
+  const cartItemMap: Record<string, any> = {};
+  (cart.groups || []).forEach((g: any) => g.items.forEach((it: any) => {
+    cartQtyMap[it.productId] = (cartQtyMap[it.productId] || 0) + it.quantity;
+    if (!cartItemMap[it.productId]) cartItemMap[it.productId] = it;
+  }));
 
   const pendingModCount = orders.reduce(
     (sum, o) => sum + (o.vendorOrders || []).filter((vo: any) => vo.modifications?.some((m: any) => m.status === 'PENDING_CUSTOMER_APPROVAL')).length,
     0
   );
 
+  const selectedAddress = addresses.find((a) => a.id === selectedAddrId) || addresses[0] || null;
   const searchResults = searchQuery
     ? allProducts.filter((p) => p.name.toLowerCase().includes(searchQuery.toLowerCase()) || (p.brand || '').toLowerCase().includes(searchQuery.toLowerCase()))
     : [];
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#0F172A] max-w-lg mx-auto shadow-xl relative pb-28">
-      {/* Crisp Minimal Native-Style Top Header */}
-      <header className="sticky top-0 z-30 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-b border-slate-100 dark:border-slate-800 px-4 pt-3 pb-2.5 space-y-2.5 rw-safe-top">
-        <div className="flex items-center justify-between gap-2">
+    <div className="min-h-screen bg-white dark:bg-[#0F172A] max-w-lg mx-auto shadow-xl relative">
+      {/* Compact White Location Header (Home, Buy Again, Offers, Orders, Saved, Profile) */}
+      {tab !== 'cart' && (
+        <header className="sticky top-0 z-30 h-[54px] bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md px-4 flex items-center justify-between gap-2 border-b border-slate-100/80 dark:border-slate-800 rw-safe-top">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="h-8 w-8 rounded-lg bg-[#2525D9] overflow-hidden shrink-0">
               <img src="/brand/rocketwheel-logo-blue.jpg" alt="RocketWheel" className="w-full h-full object-contain" />
             </div>
             <button onClick={() => setShowLocModal(true)} className="text-left min-w-0">
               <div className="flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-rwPink shrink-0" />
-                <span className="font-display text-sm font-extrabold text-[#0F172A] dark:text-white truncate">{coords.label}</span>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <MapPin className="w-3.5 h-3.5 text-[#F00062] shrink-0" />
+                <span className="font-display text-[13px] font-extrabold text-[#0F172A] dark:text-white truncate">{coords.label}</span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </div>
-              <p className="text-[10px] text-slate-500 pl-4">RocketWheel Express • 20–30 mins</p>
+              <p className="text-[10px] text-slate-500 leading-tight pl-4">Express • 16–25 mins</p>
             </button>
           </div>
-          <button onClick={() => setDark(!dark)} className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 shrink-0">
-            {dark ? <Sun className="w-4 h-4 text-rwOrange" /> : <Moon className="w-4 h-4" />}
-          </button>
-        </div>
-
-        {/* Distinct Dual Experience Switcher: Swiggy Food vs JioMart Grocery */}
-        {tab === 'home' && (
-          <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-800 rounded-xl p-1 gap-1">
-            <button
-              onClick={() => setMode('food')}
-              className={`py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
-                mode === 'food'
-                  ? 'bg-white dark:bg-slate-900 text-rwPink shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              <UtensilsCrossed className="w-3.5 h-3.5" /> Food Delivery
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button onClick={() => setTab('saved')} className="relative p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200" aria-label="Saved">
+              <Heart className="w-4 h-4" />
+              {favs.length > 0 && <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#F00062] text-white text-[9px] font-extrabold flex items-center justify-center">{favs.length}</span>}
             </button>
-            <button
-              onClick={() => setMode('grocery')}
-              className={`py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${
-                mode === 'grocery'
-                  ? 'bg-white dark:bg-slate-900 text-rwBlue shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              <ShoppingBasket className="w-3.5 h-3.5" /> Fresh Grocery
+            <button onClick={() => setDark(!dark)} className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200" aria-label="Theme">
+              {dark ? <Sun className="w-4 h-4 text-[#FFA52B]" /> : <Moon className="w-4 h-4" />}
             </button>
           </div>
-        )}
-      </header>
+        </header>
+      )}
 
       {toast && (
-        <div className={`fixed bottom-28 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full text-xs font-bold text-white shadow-xl max-w-[90%] text-center pointer-events-none rw-fade-up ${toast.err ? 'bg-rwPink' : 'bg-[#0F172A] dark:bg-emerald-600'}`}>
+        <div className={`fixed bottom-28 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-full text-xs font-bold text-white shadow-xl max-w-[90%] text-center pointer-events-none rw-fade-up ${toast.err ? 'bg-[#F00062]' : 'bg-[#0F172A] dark:bg-emerald-600'}`}>
           {toast.msg}
         </div>
       )}
 
-      {/* HOME TAB: TWO DISTINCT EXPERIENCES */}
+      {/* PAGE 1: HOME (Quick Commerce Grid + Low Price + Food + Coupons) */}
       {tab === 'home' && (
         loadingHome ? (
           <div className="p-4 space-y-4">
-            <div className="h-12 rounded-2xl rw-skeleton" />
-            <div className="h-32 rounded-2xl rw-skeleton" />
-            <div className="grid grid-cols-2 gap-3"><div className="h-44 rounded-2xl rw-skeleton" /><div className="h-44 rounded-2xl rw-skeleton" /></div>
-          </div>
-        ) : mode === 'food' ? (
-          <div className="pt-3">
-            <FoodHome
-              restaurants={home?.nearbyShops || []}
-              dishes={foodDishes.length ? foodDishes : allProducts}
-              categories={home?.categories || []}
-              favs={favs}
-              toggleFav={toggleFav}
-              onOpenRestaurant={openRestaurant}
-              onAddDish={(p) => (p.variants?.length > 0 ? openProduct(p) : addToCart(p.id, null, 1))}
-              resolveAsset={resolveAsset}
-              formatINR={formatINR}
-              cartQtyMap={cartQtyMap}
-              onSearchFocus={() => setShowSearch(true)}
-            />
+            <div className="h-11 rounded-full rw-skeleton" />
+            <div className="h-14 rounded-xl rw-skeleton" />
+            <div className="grid grid-cols-4 gap-2.5">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="aspect-square rounded-2xl rw-skeleton" />)}</div>
           </div>
         ) : (
-          <GroceryHome
-            products={groceryProducts.length ? groceryProducts : allProducts}
+          <QuickHomeGrid
+            topTab={topTab}
+            setTopTab={setTopTab}
             categories={home?.categories || []}
-            recentlyViewed={home?.recentlyViewed || []}
-            favs={favs}
-            toggleFav={toggleFav}
+            products={allProducts}
+            onOpenCategory={(categoryId, title) => setCatalogState({ open: true, categoryId, title: title || 'All Products' })}
             onSelectProduct={openProduct}
             onQuickAdd={(p) => addToCart(p.id, null, 1)}
+            onSearchFocus={() => setShowSearch(true)}
+            onVoiceSearch={startVoiceSearch}
+            onApplyCouponCode={(code) => applyCoupon(code)}
             resolveAsset={resolveAsset}
             formatINR={formatINR}
-            onSearchFocus={() => setShowSearch(true)}
+            cartQtyMap={cartQtyMap}
+            cartItemMap={cartItemMap}
+            onUpdateCartQty={updateQty}
+            foodSlot={
+              <FoodHome
+                restaurants={home?.nearbyShops || []}
+                dishes={foodDishes.length ? foodDishes : allProducts}
+                categories={home?.categories || []}
+                favs={favs}
+                toggleFav={toggleFav}
+                onOpenRestaurant={openRestaurant}
+                onAddDish={(p) => (p.variants?.length > 0 ? openProduct(p) : addToCart(p.id, null, 1))}
+                resolveAsset={resolveAsset}
+                formatINR={formatINR}
+                cartQtyMap={cartQtyMap}
+                onSearchFocus={() => setShowSearch(true)}
+              />
+            }
           />
         )
       )}
 
+      {/* BUY AGAIN TAB */}
+      {tab === 'buy_again' && (
+        <main className="p-4 pb-28 space-y-4 rw-fade-up">
+          <div className="flex items-center justify-between">
+            <h1 className="font-display text-xl font-extrabold">Buy Again</h1>
+            <button onClick={() => setTab('orders')} className="text-xs font-bold text-[#2525D9]">All orders{pendingModCount ? ` (${pendingModCount})` : ''}</button>
+          </div>
+          {!user ? (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center space-y-3">
+              <RotateCcw className="w-8 h-8 mx-auto text-slate-300" />
+              <p className="text-sm font-bold">Sign in to reorder past items</p>
+              <button onClick={() => setShowAuthModal(true)} className="rw-btn-primary px-6 py-2.5 text-xs">Sign In</button>
+            </div>
+          ) : orders.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center space-y-2">
+              <Package className="w-8 h-8 mx-auto text-slate-300" />
+              <p className="text-sm font-bold">No previous orders yet</p>
+              <button onClick={() => setCatalogState({ open: true, categoryId: '', title: 'All Groceries' })} className="rw-btn-primary px-5 py-2 text-xs">Start Shopping</button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {orders.flatMap((o) => o.vendorOrders || []).map((vo: any) => (
+                <div key={vo.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+                  <div className="flex justify-between items-center">
+                    <div>
+                      <p className="font-display font-bold text-sm">{vo.vendor?.shopName}</p>
+                      <p className="text-[11px] text-slate-500">{vo.items?.length || 0} items • {formatINR(vo.totalAmount)}</p>
+                    </div>
+                    <button onClick={() => reorderOrder(vo)} className="px-4 py-1.5 rounded-full bg-[#2525D9] text-white text-xs font-extrabold">Reorder</button>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
+                    {(vo.items || []).map((it: any) => `${it.quantity}× ${it.productName}`).join(', ')}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </main>
+      )}
+
+      {/* OFFERS TAB */}
+      {tab === 'offers' && (
+        <main className="p-4 pb-28 space-y-4 rw-fade-up">
+          <h1 className="font-display text-xl font-extrabold">Offers &amp; Coupons</h1>
+          {[
+            { code: 'ROCKET20', title: '20% OFF on Orders above ₹299', desc: 'Max ₹100 savings on groceries & meals' },
+            { code: 'WELCOME50', title: 'Flat ₹50 OFF on First Order', desc: 'Valid above ₹199 across all local shops' },
+          ].map((cp) => (
+            <div key={cp.code} className="rounded-2xl bg-[#FAF6EE] dark:bg-slate-800 border border-[#EFE8D8] dark:border-slate-700 p-4 flex items-center justify-between gap-3">
+              <div className="space-y-1">
+                <span className="inline-flex items-center gap-1 font-mono text-xs font-extrabold text-[#2525D9] bg-white dark:bg-slate-900 px-2 py-0.5 rounded-lg">
+                  <Tag className="w-3 h-3 text-[#F00062]" /> {cp.code}
+                </span>
+                <p className="font-display font-extrabold text-sm">{cp.title}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300">{cp.desc}</p>
+              </div>
+              <button onClick={() => applyCoupon(cp.code)} className="shrink-0 px-4 py-2 rounded-full bg-[#2525D9] text-white text-xs font-extrabold">Apply</button>
+            </div>
+          ))}
+        </main>
+      )}
+
       {/* SAVED / WISHLIST TAB */}
       {tab === 'saved' && (
-        <main className="p-4 space-y-3 rw-fade-up">
-          <h1 className="font-display text-xl font-extrabold">Saved & Favourites</h1>
+        <main className="p-4 pb-28 space-y-3 rw-fade-up">
+          <h1 className="font-display text-xl font-extrabold">Saved &amp; Favourites</h1>
           {favs.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center space-y-2">
               <Heart className="w-8 h-8 mx-auto text-slate-300" />
               <p className="text-sm font-bold">No saved items yet</p>
-              <p className="text-xs text-slate-500">Tap the heart icon on dishes, groceries or restaurants.</p>
+              <p className="text-xs text-slate-500">Tap the heart icon on products or restaurants.</p>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3">
               {allProducts.filter((p) => favs.includes(p.id)).map((p) => (
-                <div key={p.id} className="rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 space-y-1.5">
-                  <img src={resolveAsset(p.images?.[0]?.url)} alt={p.name} className="w-full h-24 rounded-lg object-cover bg-slate-100" />
+                <div key={p.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 p-2.5 space-y-1.5">
+                  <button onClick={() => openProduct(p)} className="w-full aspect-square block rounded-xl overflow-hidden bg-slate-50">
+                    <img src={resolveAsset(p.images?.[0]?.url)} alt={p.name} className="w-full h-full object-cover" />
+                  </button>
                   <p className="text-xs font-bold truncate">{p.name}</p>
                   <div className="flex justify-between items-center">
                     <span className="font-display font-extrabold text-xs">{formatINR(p.variants?.[0]?.sellingPrice ?? p.sellingPrice)}</span>
-                    <button onClick={() => toggleFav(p.id)} className="text-rwPink"><Heart className="w-4 h-4 fill-rwPink" /></button>
+                    <button onClick={() => toggleFav(p.id)} className="text-[#F00062]"><Heart className="w-4 h-4 fill-[#F00062]" /></button>
                   </div>
                 </div>
               ))}
@@ -341,96 +430,40 @@ export default function App() {
         </main>
       )}
 
-      {/* CART & CHECKOUT TAB */}
+      {/* PAGE 4: CHECKOUT VIEW */}
       {tab === 'cart' && (
-        <main className="p-4 space-y-4 rw-fade-up">
-          <h1 className="font-display text-xl font-extrabold">Cart & Checkout</h1>
-          {cart.groups.length === 0 ? (
+        cart.groups.length === 0 ? (
+          <main className="p-4 pb-28 rw-fade-up">
+            <h1 className="font-display text-xl font-extrabold mb-4">Checkout</h1>
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center space-y-3">
               <ShoppingCart className="w-10 h-10 mx-auto text-slate-300" />
               <p className="font-display font-bold">Your cart is empty</p>
-              <button onClick={() => setTab('home')} className="rw-btn-primary text-xs">Browse Food & Grocery</button>
+              <button onClick={() => setTab('home')} className="rw-btn-primary text-xs px-5 py-2.5">Browse Categories</button>
             </div>
-          ) : (
-            <>
-              {cart.groups.map((g: any) => (
-                <div key={g.vendorId} className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-                  <div className="flex justify-between items-center pb-2 border-b border-slate-100 dark:border-slate-800">
-                    <div>
-                      <p className="font-display font-bold text-sm">{g.shopName}</p>
-                      <p className="text-[11px] text-slate-500">{g.deliveryEstimateMin} mins • Delivery {formatINR(g.deliveryCharge)}</p>
-                    </div>
-                    <span className="font-display font-extrabold text-sm">{formatINR(g.subtotal)}</span>
-                  </div>
-                  {g.items.map((it: any) => (
-                    <div key={it.id} className="flex items-center gap-3">
-                      <img src={resolveAsset(it.imageUrl)} alt="" className="w-11 h-11 rounded-lg object-cover bg-slate-100" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold truncate">{it.name}</p>
-                        {it.variantName && <p className="text-[10px] text-slate-500">{it.variantName}</p>}
-                        <p className="text-xs font-extrabold tabular-nums">{formatINR(it.unitPrice)}</p>
-                      </div>
-                      <div className="flex items-center gap-1 border border-slate-200 dark:border-slate-700 rounded-lg px-1 py-0.5">
-                        <button onClick={() => updateQty(it.id, it.quantity - 1)} className="p-1 text-emerald-700"><Minus className="w-3 h-3" /></button>
-                        <span className="text-xs font-extrabold w-5 text-center tabular-nums">{it.quantity}</span>
-                        <button onClick={() => updateQty(it.id, it.quantity + 1)} className="p-1 text-emerald-700"><Plus className="w-3 h-3" /></button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ))}
-
-              {/* Coupon */}
-              <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <Tag className="w-4 h-4 text-rwPink absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input className="rw-input !pl-9 !py-2.5 text-xs" placeholder="Coupon code (ROCKET20)" value={couponCode} onChange={(e) => setCouponCode(e.target.value)} />
-                </div>
-                <button onClick={applyCoupon} className="rw-btn-pink px-4 py-2 text-xs">Apply</button>
-              </div>
-
-              {/* Delivery Slot */}
-              <div className="space-y-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Delivery Slot</p>
-                <div className="flex gap-2 overflow-x-auto no-scrollbar">
-                  {['Express (20–30 mins)', 'Today 6–8 PM', 'Tomorrow Morning'].map((sl) => (
-                    <button key={sl} onClick={() => setDeliverySlot(sl)} className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold border ${deliverySlot === sl ? 'bg-[#0F172A] text-white border-[#0F172A]' : 'border-slate-200 dark:border-slate-700'}`}>{sl}</button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Payment Method */}
-              <div className="grid grid-cols-3 gap-2">
-                {[{ id: 'UPI', l: 'UPI', I: Smartphone }, { id: 'ONLINE', l: 'Card', I: CreditCard }, { id: 'COD', l: 'Cash', I: Banknote }].map(({ id, l, I }) => (
-                  <button key={id} onClick={() => setPaymentMethod(id as any)} className={`py-2.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1 ${paymentMethod === id ? 'border-rwBlue bg-indigo-50 dark:bg-rwBlue/20 text-rwBlue dark:text-white' : 'border-slate-200 dark:border-slate-700'}`}>
-                    <I className="w-4 h-4" /> {l}
-                  </button>
-                ))}
-              </div>
-
-              {/* Bill Summary */}
-              <div className="rounded-2xl bg-slate-50 dark:bg-[#1E293B] p-4 space-y-1.5 text-xs tabular-nums">
-                <div className="flex justify-between"><span>Item Total</span><span>{formatINR(cart.subtotal)}</span></div>
-                <div className="flex justify-between"><span>Delivery Fees</span><span>{formatINR(cart.deliveryCharge)}</span></div>
-                <div className="flex justify-between"><span>Platform Fee</span><span>{formatINR(cart.platformFee)}</span></div>
-                <div className="flex justify-between"><span>Taxes & Charges</span><span>{formatINR(cart.taxAmount)}</span></div>
-                {appliedCoupon && <div className="flex justify-between text-emerald-600 font-bold"><span>Coupon ({appliedCoupon.code})</span><span>-{formatINR(appliedCoupon.discount)}</span></div>}
-                <div className="flex justify-between font-display font-extrabold text-base border-t border-slate-200 dark:border-slate-700 pt-2 mt-2">
-                  <span>To Pay</span><span>{formatINR(cart.totalAmount - (appliedCoupon?.discount || 0))}</span>
-                </div>
-                <button onClick={checkout} className="rw-btn-primary w-full mt-3 py-3.5 text-sm">
-                  <ShieldCheck className="w-4 h-4" /> Pay & Place Order
-                </button>
-              </div>
-            </>
-          )}
-        </main>
+          </main>
+        ) : (
+          <CheckoutView
+            cart={cart}
+            products={allProducts}
+            address={selectedAddress}
+            appliedCoupon={appliedCoupon}
+            onBack={() => setTab('home')}
+            onOpenSearch={() => setShowSearch(true)}
+            onChangeAddress={() => setTab('profile')}
+            onUpdateQty={updateQty}
+            onQuickAddProduct={(p) => (p.variants?.length > 0 ? openProduct(p) : addToCart(p.id, null, 1))}
+            onProceedCash={(notes) => { setCheckoutNotes(notes); setPaymentMethod('COD'); placeOrder('COD', notes); }}
+            onProceedOnline={(notes) => { setCheckoutNotes(notes); setPaymentMethod('UPI'); setShowPayment(true); }}
+            resolveAsset={resolveAsset}
+            formatINR={formatINR}
+          />
+        )
       )}
 
-      {/* ORDERS & TRACKING TAB */}
+      {/* ORDERS & LIVE TRACKING TAB */}
       {tab === 'orders' && (
-        <main className="p-4 space-y-4 rw-fade-up">
-          <h1 className="font-display text-xl font-extrabold">Orders & Tracking</h1>
+        <main className="p-4 pb-28 space-y-4 rw-fade-up">
+          <h1 className="font-display text-xl font-extrabold">Orders &amp; Tracking</h1>
           {!user ? (
             <button onClick={() => setShowAuthModal(true)} className="rw-btn-primary w-full py-3">Sign in to view orders</button>
           ) : orders.length === 0 ? (
@@ -438,7 +471,7 @@ export default function App() {
           ) : orders.map((order) => (
             <div key={order.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
               <div className="flex justify-between items-center pb-2 border-b border-slate-100 dark:border-slate-800">
-                <div><p className="font-mono text-xs font-extrabold text-rwBlue">{order.orderNumber}</p><p className="text-[10px] text-slate-500">{new Date(order.createdAt).toLocaleString()}</p></div>
+                <div><p className="font-mono text-xs font-extrabold text-[#2525D9]">{order.orderNumber}</p><p className="text-[10px] text-slate-500">{new Date(order.createdAt).toLocaleString()}</p></div>
                 <span className="font-display font-extrabold text-sm">{formatINR(order.totalAmount)}</span>
               </div>
               {order.vendorOrders.map((vo: any) => {
@@ -449,7 +482,7 @@ export default function App() {
                   <div key={vo.id} className="rounded-xl bg-slate-50 dark:bg-[#1E293B] p-3 space-y-2.5">
                     <div className="flex justify-between items-center">
                       <p className="font-display font-bold text-xs">{vo.vendor?.shopName}</p>
-                      <span className="text-[10px] font-extrabold text-rwBlue bg-indigo-100 dark:bg-rwBlue/30 px-2 py-0.5 rounded-full">{vo.status.replace(/_/g, ' ')}</span>
+                      <span className="text-[10px] font-extrabold text-[#2525D9] bg-indigo-100 dark:bg-indigo-950/60 px-2 py-0.5 rounded-full">{vo.status.replace(/_/g, ' ')}</span>
                     </div>
                     <div className="flex gap-1">
                       {ORDER_STEPS.map((st, idx) => (
@@ -498,12 +531,14 @@ export default function App() {
         </main>
       )}
 
-      {/* PROFILE TAB */}
+      {/* PROFILE & ADDRESSES TAB */}
       {tab === 'profile' && (
-        <main className="p-4 space-y-4 rw-fade-up">
+        <main className="p-4 pb-28 space-y-4 rw-fade-up">
           {!user ? (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center space-y-4">
-              <img src="/brand/rocketwheel-logo-light.jpg" alt="RocketWheel" className="h-16 mx-auto object-contain rounded-xl" />
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-[#2525D9] overflow-hidden shadow-md">
+                <img src="/brand/rocketwheel-logo-blue.jpg" alt="RocketWheel" className="w-full h-full object-contain" />
+              </div>
               <p className="text-xs text-slate-500">Sign in to manage addresses, saved items and live orders.</p>
               <button onClick={() => setShowAuthModal(true)} className="rw-btn-primary w-full py-3">Sign In</button>
             </div>
@@ -513,12 +548,16 @@ export default function App() {
                 <div><h2 className="font-display font-extrabold text-lg">{user.fullName}</h2><p className="text-xs text-slate-500">{user.email} • {user.phone}</p></div>
                 <button onClick={() => { clearTokens(); setUser(null); setOrders([]); }} className="p-2 rounded-xl bg-rose-50 text-rose-600"><LogOut className="w-4 h-4" /></button>
               </div>
+              <button onClick={() => setTab('orders')} className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex justify-between items-center text-left">
+                <span className="font-display font-bold text-sm flex items-center gap-2"><Package className="w-4 h-4 text-[#2525D9]" /> My Orders &amp; Tracking</span>
+                <span className="text-xs font-bold text-[#2525D9]">{orders.length}</span>
+              </button>
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
                 <h3 className="font-display font-bold text-sm">Saved Addresses</h3>
                 {addresses.map((a) => (
-                  <div key={a.id} onClick={() => setSelectedAddrId(a.id)} className={`p-3 rounded-xl border text-xs cursor-pointer flex justify-between ${selectedAddrId === a.id ? 'border-rwBlue bg-indigo-50/50 dark:bg-rwBlue/20' : 'border-slate-200 dark:border-slate-700'}`}>
+                  <div key={a.id} onClick={() => setSelectedAddrId(a.id)} className={`p-3 rounded-xl border text-xs cursor-pointer flex justify-between ${selectedAddrId === a.id ? 'border-[#2525D9] bg-indigo-50/50 dark:bg-indigo-950/30' : 'border-slate-200 dark:border-slate-700'}`}>
                     <div><p className="font-bold">{a.label}</p><p className="text-slate-500">{a.addressLine1}, {a.city}</p></div>
-                    {selectedAddrId === a.id && <CheckCircle2 className="w-4 h-4 text-rwBlue" />}
+                    {selectedAddrId === a.id && <CheckCircle2 className="w-4 h-4 text-[#2525D9]" />}
                   </div>
                 ))}
                 <form onSubmit={async (e) => {
@@ -535,18 +574,47 @@ export default function App() {
         </main>
       )}
 
-      {/* Floating View Cart Bar (Swiggy / JioMart pattern) */}
-      {cart.itemCount > 0 && tab !== 'cart' && !shopDetail && !productModal && (
-        <button
-          onClick={() => setTab('cart')}
-          className="fixed bottom-[68px] left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-[488px] z-30 rounded-2xl bg-emerald-600 text-white px-4 py-3 shadow-xl flex items-center justify-between transition active:scale-[0.98]"
-        >
-          <div className="text-left">
-            <p className="text-xs font-extrabold">{cart.itemCount} item{cart.itemCount > 1 ? 's' : ''} • {formatINR(cart.subtotal)}</p>
-            <p className="text-[10px] text-emerald-100">Tap to review cart & checkout</p>
-          </div>
-          <span className="font-display text-xs font-extrabold flex items-center gap-1">VIEW CART <ArrowRight className="w-4 h-4" /></span>
-        </button>
+      {/* PAGES 2 & 3: FULL-SCREEN SPLIT-PANE CATEGORY / PRODUCT CATALOG */}
+      {catalogState.open && (
+        <SplitCatalogView
+          title={catalogState.title}
+          addressLabel={coords.label}
+          categories={home?.categories || []}
+          products={allProducts}
+          selectedCategoryId={catalogState.categoryId}
+          onSelectCategory={(categoryId, title) => setCatalogState({ open: true, categoryId, title })}
+          onBack={() => setCatalogState((s) => ({ ...s, open: false }))}
+          onOpenLocation={() => setShowLocModal(true)}
+          onOpenSearch={() => setShowSearch(true)}
+          onSelectProduct={openProduct}
+          onQuickAdd={(p) => addToCart(p.id, null, 1)}
+          onUpdateCartQty={updateQty}
+          cart={cart}
+          cartQtyMap={cartQtyMap}
+          cartItemMap={cartItemMap}
+          favs={favs}
+          toggleFav={toggleFav}
+          onViewCart={() => { setCatalogState((s) => ({ ...s, open: false })); setTab('cart'); }}
+          resolveAsset={resolveAsset}
+          formatINR={formatINR}
+        />
+      )}
+
+      {/* PAGE 5: FULL-SCREEN PAYMENT VIEW */}
+      {showPayment && (
+        <PaymentView
+          cart={cart}
+          couponCode={couponCode}
+          setCouponCode={setCouponCode}
+          appliedCoupon={appliedCoupon}
+          onApplyCoupon={() => applyCoupon()}
+          onQuickApplyCode={(c) => applyCoupon(c)}
+          paymentMethod={paymentMethod}
+          setPaymentMethod={setPaymentMethod}
+          onBack={() => setShowPayment(false)}
+          onPlaceOrder={() => placeOrder(paymentMethod, checkoutNotes)}
+          formatINR={formatINR}
+        />
       )}
 
       {/* Full-Screen Restaurant Detail View */}
@@ -563,7 +631,7 @@ export default function App() {
       {/* Search Overlay */}
       {showSearch && (
         <div className="fixed inset-0 z-50 bg-white dark:bg-[#0F172A] max-w-lg mx-auto flex flex-col">
-          <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
+          <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 rw-safe-top">
             <Search className="w-4 h-4 text-slate-400" />
             <input autoFocus className="flex-1 bg-transparent outline-none text-sm" placeholder="Search dishes, groceries, brands..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
             <button onClick={() => { setShowSearch(false); setSearchQuery(''); }} className="p-1.5"><X className="w-5 h-5" /></button>
@@ -582,9 +650,9 @@ export default function App() {
         </div>
       )}
 
-      {/* Product Detail Sheet */}
+      {/* Product Detail / Variant Picker Sheet */}
       {productModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-2">
+        <div className="fixed inset-0 z-[55] bg-black/60 flex items-end sm:items-center justify-center p-2">
           <div className="bg-white dark:bg-[#1E293B] w-full max-w-md rounded-3xl overflow-hidden shadow-2xl rw-fade-up">
             <div className="relative h-48 bg-slate-100">
               <img src={resolveAsset(productModal.images?.[0]?.url)} alt="" className="w-full h-full object-cover" />
@@ -592,16 +660,16 @@ export default function App() {
             </div>
             <div className="p-5 space-y-4">
               <div>
-                <p className="text-[10px] font-bold uppercase text-rwBlue">{productModal.brand || 'RocketWheel'}</p>
+                <p className="text-[10px] font-bold uppercase text-[#2525D9]">{productModal.brand || 'RocketWheel'}</p>
                 <h3 className="font-display font-extrabold text-lg">{productModal.name}</h3>
                 <p className="text-xs text-slate-500 mt-0.5">{productModal.description}</p>
               </div>
               {productModal.variants?.length > 0 && (
                 <div className="grid grid-cols-2 gap-2">
                   {productModal.variants.map((v: any) => (
-                    <button key={v.id} onClick={() => setSelectedVariant(v)} className={`p-2.5 rounded-xl border text-left text-xs ${selectedVariant?.id === v.id ? 'border-rwBlue bg-indigo-50 dark:bg-rwBlue/20 font-bold' : 'border-slate-200 dark:border-slate-700'}`}>
+                    <button key={v.id} onClick={() => setSelectedVariant(v)} className={`p-2.5 rounded-xl border text-left text-xs ${selectedVariant?.id === v.id ? 'border-[#2525D9] bg-indigo-50 dark:bg-indigo-950/40 font-bold' : 'border-slate-200 dark:border-slate-700'}`}>
                       <p>{v.name}</p>
-                      <p className="text-rwBlue font-extrabold">{formatINR(v.sellingPrice)}</p>
+                      <p className="text-[#2525D9] font-extrabold">{formatINR(v.sellingPrice)}</p>
                     </button>
                   ))}
                 </div>
@@ -612,7 +680,7 @@ export default function App() {
                   <span className="font-extrabold">{qty}</span>
                   <button onClick={() => setQty(qty + 1)}><Plus className="w-4 h-4" /></button>
                 </div>
-                <button onClick={() => addToCart(productModal.id, selectedVariant?.id, qty)} className="rw-btn-primary px-6 py-3">
+                <button onClick={() => addToCart(productModal.id, selectedVariant?.id, qty)} className="rw-btn-primary px-6 py-3 rounded-full">
                   Add • {formatINR((selectedVariant?.sellingPrice ?? productModal.sellingPrice) * qty)}
                 </button>
               </div>
@@ -623,10 +691,10 @@ export default function App() {
 
       {/* Location Modal */}
       {showLocModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3">
+        <div className="fixed inset-0 z-[55] bg-black/60 flex items-center justify-center p-3">
           <div className="bg-white dark:bg-[#1E293B] w-full max-w-md rounded-3xl p-5 space-y-3">
             <div className="flex justify-between"><h3 className="font-display font-extrabold">Delivery Location</h3><button onClick={() => setShowLocModal(false)}><X className="w-5 h-5" /></button></div>
-            <button onClick={() => navigator.geolocation?.getCurrentPosition((p) => { setCoords({ lat: p.coords.latitude, lng: p.coords.longitude, label: 'Current GPS' }); notify('GPS detected'); })} className="rw-btn-ghost w-full py-2 text-xs"><Navigation className="w-4 h-4 text-rwBlue" /> Detect GPS</button>
+            <button onClick={() => navigator.geolocation?.getCurrentPosition((p) => { setCoords({ lat: p.coords.latitude, lng: p.coords.longitude, label: 'Current GPS' }); notify('GPS detected'); })} className="rw-btn-ghost w-full py-2 text-xs"><Navigation className="w-4 h-4 text-[#2525D9]" /> Detect GPS</button>
             <LeafletMap latitude={coords.lat} longitude={coords.lng} height="220px" onSelect={(lat, lng) => setCoords({ lat, lng, label: `${lat.toFixed(4)}, ${lng.toFixed(4)}` })} />
             <button onClick={() => setShowLocModal(false)} className="rw-btn-primary w-full py-2.5 text-sm">Confirm Location</button>
           </div>
@@ -635,9 +703,12 @@ export default function App() {
 
       {/* Auth Modal */}
       {showAuthModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3">
+        <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-3">
           <form onSubmit={login} className="bg-white dark:bg-[#1E293B] w-full max-w-sm rounded-3xl p-6 space-y-4">
-            <div className="flex justify-between items-center"><img src="/brand/rocketwheel-logo-light.jpg" alt="RocketWheel" className="h-9 object-contain" /><button type="button" onClick={() => setShowAuthModal(false)}><X className="w-5 h-5" /></button></div>
+            <div className="flex justify-between items-center">
+              <div className="w-10 h-10 rounded-xl bg-[#2525D9] overflow-hidden"><img src="/brand/rocketwheel-logo-blue.jpg" alt="RocketWheel" className="w-full h-full object-contain" /></div>
+              <button type="button" onClick={() => setShowAuthModal(false)}><X className="w-5 h-5" /></button>
+            </div>
             <h3 className="font-display font-extrabold text-lg">Sign In</h3>
             <input className="rw-input" required placeholder="Email or Phone" value={authForm.identifier} onChange={(e) => setAuthForm({ ...authForm, identifier: e.target.value })} />
             <input className="rw-input" required type="password" placeholder="Password" value={authForm.password} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} />
@@ -649,7 +720,7 @@ export default function App() {
 
       {/* Rating Modal */}
       {reviewOrder && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3">
+        <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-3">
           <form onSubmit={submitReview} className="bg-white dark:bg-[#1E293B] w-full max-w-sm rounded-3xl p-5 space-y-3">
             <div className="flex justify-between"><h3 className="font-display font-extrabold">Rate {reviewOrder.vendor?.shopName}</h3><button type="button" onClick={() => setReviewOrder(null)}><X className="w-5 h-5" /></button></div>
             <div className="flex justify-center gap-2">{[1, 2, 3, 4, 5].map((s) => <button key={s} type="button" onClick={() => setReviewRating(s)}><Star className={`w-7 h-7 ${s <= reviewRating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'}`} /></button>)}</div>
@@ -659,26 +730,52 @@ export default function App() {
         </div>
       )}
 
-      {/* Clean White Native-Style Bottom Navigation */}
-      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 flex justify-around py-1.5 z-30 rw-safe-bottom">
-        {[
-          { id: 'home', label: 'Home', icon: Home },
-          { id: 'saved', label: 'Saved', icon: Heart, badge: favs.length },
-          { id: 'cart', label: 'Cart', icon: ShoppingCart, badge: cart.itemCount },
-          { id: 'orders', label: 'Orders', icon: Package, badge: pendingModCount },
-          { id: 'profile', label: 'Account', icon: User },
-        ].map((n) => {
-          const Icon = n.icon;
-          const active = tab === n.id;
-          return (
-            <button key={n.id} onClick={() => setTab(n.id as any)} className={`relative flex flex-col items-center gap-0.5 text-[10px] font-bold px-3 py-1 transition ${active ? (mode === 'food' ? 'text-rwPink' : 'text-rwBlue') : 'text-slate-500'}`}>
-              <Icon className={`w-5 h-5 ${active ? 'stroke-[2.5]' : ''}`} />
-              {n.label}
-              {n.badge ? <span className="absolute top-0 right-1 bg-rwPink text-white text-[9px] font-extrabold rounded-full px-1 leading-tight">{n.badge}</span> : null}
-            </button>
-          );
-        })}
-      </nav>
+      {/* Page 1 Signature Floating Pill Bottom Nav + Circular Action Bubble */}
+      {tab !== 'cart' && !catalogState.open && !shopDetail && !showPayment && (
+        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-[488px] z-30 flex items-center gap-2.5 rw-safe-bottom">
+          <nav className="flex-1 bg-white/95 dark:bg-slate-900/95 backdrop-blur-lg rounded-full border border-slate-200/80 dark:border-slate-700/80 shadow-[0_8px_28px_rgba(15,23,42,0.12)] grid grid-cols-4 px-1.5 py-1">
+            {[
+              { id: 'home', label: 'Home', icon: Home, act: () => setTab('home') },
+              { id: 'categories', label: 'Categories', icon: LayoutGrid, act: () => setCatalogState({ open: true, categoryId: '', title: 'All Categories' }) },
+              { id: 'buy_again', label: 'Buy Again', icon: RotateCcw, act: () => setTab('buy_again') },
+              { id: 'offers', label: 'Offers', icon: Percent, act: () => setTab('offers') },
+            ].map(({ id, label, icon: Icon, act }) => {
+              const active = tab === id;
+              return (
+                <button
+                  key={id}
+                  onClick={act}
+                  className={`flex flex-col items-center justify-center py-1.5 rounded-full transition ${
+                    active ? 'bg-slate-100 dark:bg-slate-800 text-[#F00062] font-bold' : 'text-slate-600 dark:text-slate-400 font-medium'
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 ${active ? 'stroke-[2.4]' : 'stroke-[1.8]'}`} />
+                  <span className="text-[10px] mt-0.5 leading-tight">{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Right Circular Action Bubble: Cart (when items exist) or Account */}
+          <button
+            onClick={() => (cart.itemCount > 0 ? setTab('cart') : setTab('profile'))}
+            aria-label={cart.itemCount > 0 ? 'Open Cart' : 'Account'}
+            className="relative w-14 h-14 rounded-full bg-[#2525D9] text-white shadow-[0_8px_24px_rgba(37,37,217,0.38)] flex flex-col items-center justify-center shrink-0 active:scale-95 transition"
+          >
+            {cart.itemCount > 0 ? (
+              <>
+                <ShoppingCart className="w-5 h-5" />
+                <span className="text-[9px] font-extrabold">{cart.itemCount}</span>
+              </>
+            ) : (
+              <>
+                <User className="w-5 h-5" />
+                <span className="text-[8px] font-bold">Account</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

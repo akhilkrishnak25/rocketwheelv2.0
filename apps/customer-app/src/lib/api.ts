@@ -55,8 +55,11 @@ export function createApi(prefix: string) {
     return `${API_URL}${url}`;
   };
 
-  const formatINR = (val: number | string | null | undefined) =>
-    `₹${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  const formatINR = (val: number | string | null | undefined) => {
+    const n = Number(val || 0);
+    const hasCents = Math.abs(n - Math.round(n)) > 0.004;
+    return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: hasCents ? 2 : 0, maximumFractionDigits: hasCents ? 2 : 0 })}`;
+  };
 
   return { API_URL, API_BASE, getToken, setTokens, clearTokens, api: request, resolveAsset, formatINR };
 }
