@@ -1624,6 +1624,56 @@ router.patch(
   })
 );
 
+// Safe removal/archival of delivery partner (blocks if active orders remain)
+router.delete(
+  '/partners/:id',
+  authenticate,
+  requirePermission('DELIVERY_PARTNERS', 'DELETE'),
+  asyncHandler(async (req, res) => {
+    const partner = await prisma.deliveryPartner.findUnique({ where: { id: req.params.id } });
+    if (!partner) return res.status(404).json({ error: 'Delivery partner not found.' });
+
+    const activeAssignments = await prisma.deliveryAssignment.findMany({
+      where: {
+        deliveryPartnerId: partner.id,
+        status: { in: ['OFFERED', 'ACCEPTED', 'PICKED_UP'] },
+      },
+      include: { vendorOrder: { select: { subOrderNumber: true, status: true } } },
+    });
+
+    if (activeAssignments.length > 0) {
+      return res.status(409).json({
+        error: `Cannot remove partner with ${activeAssignments.length} active order(s). Reassign or complete them first.`,
+        activeOrders: activeAssignments.map((a) => a.vendorOrder.subOrderNumber),
+      });
+    }
+
+    await prisma.$transaction([
+      prisma.deliveryPartner.update({
+        where: { id: partner.id },
+        data: { deletedAt: new Date(), isOnline: false, isBusy: false, status: DeliveryPartnerStatus.SUSPENDED },
+      }),
+      prisma.user.update({
+        where: { id: partner.userId },
+        data: { isActive: false },
+      }),
+    ]);
+
+    await logAudit({
+      userId: req.user!.id,
+      userRole: req.user!.role,
+      action: 'ARCHIVE_DELIVERY_PARTNER',
+      module: 'DELIVERY_PARTNERS',
+      entityType: 'DeliveryPartner',
+      entityId: partner.id,
+      details: { fullName: partner.fullName, employeeId: partner.employeeId },
+      ipAddress: req.ip,
+    });
+
+    res.json({ message: 'Delivery partner archived safely. Historical delivery & earnings records are preserved.' });
+  })
+);
+
 // Super Admin Cash Overview & Deposit Approval Queue
 router.get(
   '/cash/overview',

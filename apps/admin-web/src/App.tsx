@@ -5,16 +5,21 @@ import {
   Package, CheckSquare, FileSpreadsheet, ShoppingBag, CreditCard, Percent, Wallet,
   Ticket, Image as ImageIcon, Star, MessageSquareWarning, BarChart3, Bell, Settings,
   History, LogOut, Menu, Moon, Sun, TrendingUp, Clock, CheckCircle2, XCircle,
-  Search, X, Sparkles,
+  Search, X, Truck, PackageCheck, ArrowRight,
 } from 'lucide-react';
 import {
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar,
 } from 'recharts';
 import { api, API_URL, clearTokens, formatINR, getToken, setTokens } from './lib/api';
-import { BrandLogo, StatCard } from './components/UI';
+import { BrandLogo, StatCard, StatusBadge } from './components/UI';
 import { SubAdminView, RolesView } from './pages/AccessControl';
-import { CategoriesView, ProductsView, BulkImportView } from './pages/BulkImportAndCatalog';
-import { CustomersView, VendorsView, DeliveryPartnersView, OrdersView, FinanceView, GenericAdminView } from './pages/OpsAndFinance';
+import { BulkImportView } from './pages/BulkImportAndCatalog';
+import { FinanceView, GenericAdminView } from './pages/OpsAndFinance';
+import { CustomersModule } from './pages/CustomersModule';
+import { OrdersModule } from './pages/OrdersModule';
+import { VendorsModule, DeliveryPartnersModule } from './pages/VendorsAndDeliveryModules';
+import { CategoriesModule } from './pages/CategoriesModule';
+import { ProductsModule } from './pages/ProductsModule';
 
 const NAV_GROUPS = [
   {
@@ -79,6 +84,10 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [navQuery, setNavQuery] = useState('');
+  const [dashCustomerQ, setDashCustomerQ] = useState('');
+  const [customerInitialQ, setCustomerInitialQ] = useState('');
+  const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
+  const [orderRefreshKey, setOrderRefreshKey] = useState(0);
   const [dark, setDark] = useState(() => localStorage.getItem('rw_admin_theme') === 'dark');
   const [toast, setToast] = useState<{ msg: string; type: 'ok' | 'err' } | null>(null);
   const [stats, setStats] = useState<any>(null);
@@ -120,7 +129,11 @@ export default function App() {
     if (!user) return;
     loadDashboard();
     const socket = io(API_URL, { auth: { token: getToken() } });
-    socket.on('admin:order_event', () => { loadDashboard(); notify('Live order event received!'); });
+    socket.on('admin:order_event', () => {
+      loadDashboard();
+      setOrderRefreshKey((k) => k + 1);
+      notify('Live order event received!');
+    });
     socket.on('admin:escalation', (ev: any) => { notify(`Escalation Alert: ${ev.type} (${ev.subOrderNumber})`, 'err'); });
     return () => { socket.disconnect(); };
   }, [user]);
@@ -135,8 +148,7 @@ export default function App() {
         return;
       }
       setTokens(res.accessToken, res.refreshToken);
-      const me = await api('/auth/me');
-      setUser(me);
+      setUser(await api('/auth/me'));
     } catch (err: any) {
       setLoginErr(err.message);
     }
@@ -149,6 +161,17 @@ export default function App() {
     if (perm === 'SUPER_ONLY') return false;
     const [mod] = perm.split(':');
     return user.permissions?.includes(perm) || user.permissions?.includes(`${mod}:MANAGE`);
+  }
+
+  function openOrderDrawer(vendorOrderId: string) {
+    setFocusOrderId(vendorOrderId);
+    setActive('orders');
+  }
+
+  function runDashCustomerSearch(e: React.FormEvent) {
+    e.preventDefault();
+    setCustomerInitialQ(dashCustomerQ.trim());
+    setActive('customers');
   }
 
   if (checking) {
@@ -169,7 +192,7 @@ export default function App() {
             <div>
               <span className="inline-block text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#2525D9] bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/70 dark:border-indigo-900 px-2.5 py-0.5 rounded-full">Enterprise Control Center</span>
               <h1 className="font-display text-2xl font-extrabold text-[#0F172A] dark:text-white mt-2">ROCKET WHEEL ADMIN</h1>
-              <p className="text-xs text-slate-500 mt-0.5">Super Admin & Scoped Sub-Admin Operations</p>
+              <p className="text-xs text-slate-500 mt-0.5">Super Admin &amp; Scoped Sub-Admin Operations</p>
             </div>
           </div>
           {loginErr && <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700">{loginErr}</div>}
@@ -184,7 +207,7 @@ export default function App() {
             </div>
           </div>
           <button type="submit" className="rw-btn-primary w-full py-3.5">Sign In to Console</button>
-          <div className="rounded-xl bg-slate-50 dark:bg-slate-900 p-3 text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-3 text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
             <p className="font-bold text-slate-800 dark:text-white">Seeded Accounts:</p>
             <p>Super Admin: <code>admin@rocketwheel.in</code> / <code>Admin@123</code></p>
             <p>Sub-Admin: <code>ops@rocketwheel.in</code> / <code>SubAdmin@123</code></p>
@@ -272,12 +295,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex bg-[#F7F8FC] dark:bg-[#0F172A]">
-      {/* Desktop Collapsible Clean White Sidebar */}
       <aside className={`${sidebarOpen ? 'w-64' : 'w-[72px]'} hidden md:block shrink-0 transition-all duration-200 border-r border-slate-200/80 dark:border-slate-800`}>
         {renderSidebar(false)}
       </aside>
 
-      {/* Mobile Drawer */}
       {mobileMenu && (
         <div className="fixed inset-0 z-50 md:hidden flex">
           <div className="w-72 h-full shadow-2xl">{renderSidebar(true)}</div>
@@ -285,70 +306,103 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 h-16 rw-glass border-b border-slate-200/70 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/70 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button onClick={() => (window.innerWidth < 768 ? setMobileMenu(true) : setSidebarOpen(!sidebarOpen))} className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">
               <Menu className="w-5 h-5" />
             </button>
             <div className="min-w-0">
               <h1 className="font-display text-sm font-extrabold truncate">RocketWheel Control Center</h1>
-              <p className="text-[11px] text-slate-500 truncate">{user.fullName} • <span className="text-rwPink font-bold">{user.role}</span></p>
+              <p className="text-[11px] text-slate-500 truncate">{user.fullName} · <span className="text-[#F00062] font-bold">{user.role}</span></p>
             </div>
           </div>
+
           <div className="flex items-center gap-2">
             <span className="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 rounded-full">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> LIVE
             </span>
-            <a href={`${API_URL}/api/docs`} target="_blank" rel="noreferrer" className="rw-btn-ghost py-1.5 px-3 text-xs hidden sm:inline-flex">API Docs</a>
             <button onClick={() => setDark(!dark)} className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
-              {dark ? <Sun className="w-4 h-4 text-rwOrange" /> : <Moon className="w-4 h-4 text-slate-600" />}
+              {dark ? <Sun className="w-4 h-4 text-[#FFA52B]" /> : <Moon className="w-4 h-4 text-slate-600" />}
             </button>
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 overflow-y-auto rw-fade-up">
+        <main className="flex-1 p-4 sm:p-6 overflow-y-auto">
           {toast && (
-            <div className={`fixed top-5 right-5 z-50 rounded-2xl px-4 py-3 text-xs font-bold shadow-xl text-white rw-fade-up ${toast.type === 'err' ? 'bg-rwPink' : 'bg-emerald-600'}`}>
+            <div className={`fixed top-5 right-5 z-[70] rounded-2xl px-4 py-3 text-xs font-bold shadow-xl text-white ${toast.type === 'err' ? 'bg-[#F00062]' : 'bg-emerald-600'}`}>
               {toast.msg}
             </div>
           )}
 
           {active === 'dashboard' && stats && (
             <div className="space-y-6">
-              {/* Clean SaaS Executive Header */}
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 flex flex-wrap items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#2525D9] dark:text-indigo-400 flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5" /> Executive Overview</p>
-                  <h2 className="font-display text-2xl font-extrabold text-[#0F172A] dark:text-white">Welcome back, {user.fullName.split(' ')[0]}</h2>
-                  <p className="text-xs text-slate-500">Live multi-vendor operations powered by Neon PostgreSQL & Socket.IO</p>
+              {/* Executive Header + Direct Customer Search */}
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                  <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#2525D9] dark:text-indigo-400">Super Admin Overview</p>
+                  <h2 className="font-display text-2xl font-extrabold text-[#0F172A] dark:text-white mt-0.5">Welcome back, {user.fullName.split(' ')[0]}</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">Search customers, monitor live order status, and manage vendors, riders &amp; catalog.</p>
                 </div>
-                <div className="flex gap-2">
-                  <button onClick={() => setActive('orders')} className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition">Live Orders</button>
-                  <button onClick={() => setActive('vendor-approvals')} className="px-4 py-2 rounded-xl bg-[#2525D9] hover:brightness-110 text-white text-xs font-bold transition shadow-sm">Approvals ({stats.kpis.pendingVendors})</button>
-                </div>
+                {canAccess('CUSTOMERS:VIEW') && (
+                  <form onSubmit={runDashCustomerSearch} className="flex gap-2 w-full lg:w-[480px]">
+                    <div className="relative flex-1">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        className="rw-input !pl-10 py-2.5 text-xs"
+                        placeholder="Search name, mobile or address..."
+                        value={dashCustomerQ}
+                        onChange={(e) => setDashCustomerQ(e.target.value)}
+                      />
+                    </div>
+                    <button type="submit" className="rw-btn-primary py-2.5 px-4 text-xs shrink-0">Search</button>
+                  </form>
+                )}
               </div>
 
+              {/* Order Status Live Overview Strip */}
+              {stats.orderStatusCounts && canAccess('ORDERS:VIEW') && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display text-sm font-extrabold text-[#0F172A] dark:text-white">Order Status Overview</h3>
+                    <button onClick={() => setActive('orders')} className="text-xs font-bold text-[#2525D9] inline-flex items-center gap-1 hover:underline">Manage all orders <ArrowRight className="w-3.5 h-3.5" /></button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                    {[
+                      { label: 'New Orders', val: stats.orderStatusCounts.new, icon: Clock, cls: 'text-amber-600 bg-amber-50 dark:bg-amber-950/50' },
+                      { label: 'Accepted', val: stats.orderStatusCounts.accepted, icon: CheckCircle2, cls: 'text-[#2525D9] bg-indigo-50 dark:bg-indigo-950/50' },
+                      { label: 'Ready to Pick Up', val: stats.orderStatusCounts.ready, icon: PackageCheck, cls: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/50' },
+                      { label: 'Picked Up', val: stats.orderStatusCounts.pickedUp, icon: Truck, cls: 'text-[#FF6B00] bg-orange-50 dark:bg-orange-950/50' },
+                      { label: 'Delivered', val: stats.orderStatusCounts.delivered, icon: CheckCircle2, cls: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50' },
+                      { label: 'Cancelled', val: stats.orderStatusCounts.cancelled, icon: XCircle, cls: 'text-[#F00062] bg-rose-50 dark:bg-rose-950/50' },
+                    ].map(({ label, val, icon: Icon, cls }) => (
+                      <button key={label} onClick={() => setActive('orders')} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 text-left hover:border-[#2525D9]/40 transition">
+                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${cls}`}><Icon className="w-4 h-4" /></div>
+                        <p className="font-display text-2xl font-extrabold text-[#0F172A] dark:text-white mt-2 tabular-nums">{val}</p>
+                        <p className="text-[11px] font-semibold text-slate-500 mt-0.5 leading-tight">{label}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Platform KPIs */}
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <StatCard label="Total Customers" value={stats.kpis.totalCustomers} icon={Users} accent="blue" />
-                <StatCard label="Approved Vendors" value={`${stats.kpis.approvedVendors} / ${stats.kpis.totalVendors}`} sub={`${stats.kpis.pendingVendors} pending approval`} icon={Store} accent="pink" />
-                <StatCard label="Active Riders" value={`${stats.kpis.activeDeliveryPartners} / ${stats.kpis.totalDeliveryPartners}`} icon={Bike} accent="orange" />
+                <StatCard label="Total Customers" value={stats.kpis.totalCustomers} icon={Users} accent="blue" onClick={() => setActive('customers')} />
+                <StatCard label="Approved Vendors" value={`${stats.kpis.approvedVendors} / ${stats.kpis.totalVendors}`} sub={`${stats.kpis.pendingVendors} pending approval`} icon={Store} accent="pink" onClick={() => setActive('vendors')} />
+                <StatCard label="Active Riders" value={`${stats.kpis.activeDeliveryPartners} / ${stats.kpis.totalDeliveryPartners}`} icon={Bike} accent="orange" onClick={() => setActive('delivery')} />
                 <StatCard label="Platform Revenue" value={formatINR(stats.kpis.totalRevenue)} sub={`Commission: ${formatINR(stats.kpis.totalCommission)}`} icon={TrendingUp} accent="emerald" />
-                <StatCard label="Total Orders" value={stats.kpis.totalOrders} sub={`Today: ${stats.kpis.todayOrders}`} icon={ShoppingBag} accent="blue" />
-                <StatCard label="Completed Orders" value={stats.kpis.completedOrders} icon={CheckCircle2} accent="emerald" />
-                <StatCard label="Cancelled Orders" value={stats.kpis.cancelledOrders} icon={XCircle} accent="pink" />
-                <StatCard label="Pending Settlements" value={formatINR(stats.kpis.pendingSettlementsAmount)} sub={`${stats.kpis.pendingSettlementsCount} payouts`} icon={Clock} accent="orange" />
               </div>
 
+              {/* Charts */}
               <div className="grid lg:grid-cols-2 gap-5">
-                <div className="rw-card p-5">
-                  <h3 className="font-display font-bold text-sm mb-4">Daily Orders & Revenue (Last 7 Days)</h3>
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5">
+                  <h3 className="font-display font-bold text-sm mb-4">Daily Orders &amp; Revenue (Last 7 Days)</h3>
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={stats.charts.dailyOrders}>
                         <CartesianGrid strokeDasharray="3 3" stroke={dark ? '#334155' : '#e2e8f0'} />
-                        <XAxis dataKey="date" fontSize={12} stroke={dark ? '#94a3b8' : '#64748b'} />
+                        <XAxis dataKey="date" interval={0} fontSize={11} stroke={dark ? '#94a3b8' : '#64748b'} />
                         <YAxis fontSize={12} stroke={dark ? '#94a3b8' : '#64748b'} />
                         <Tooltip contentStyle={{ backgroundColor: dark ? '#0F172A' : '#FFFFFF', borderRadius: 12, border: 'none', boxShadow: '0 10px 25px rgba(0,0,0,0.12)' }} />
                         <Area type="monotone" dataKey="revenue" stroke="#2525D9" strokeWidth={2.5} fill="#2525D9" fillOpacity={0.14} name="Revenue (₹)" />
@@ -356,13 +410,13 @@ export default function App() {
                     </ResponsiveContainer>
                   </div>
                 </div>
-                <div className="rw-card p-5">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5">
                   <h3 className="font-display font-bold text-sm mb-4">Category Catalog Distribution</h3>
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={stats.charts.categoryPerformance} margin={{ bottom: 20 }}>
+                      <BarChart data={stats.charts.categoryPerformance} margin={{ bottom: 24 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke={dark ? '#334155' : '#e2e8f0'} />
-                        <XAxis dataKey="name" interval={0} angle={-22} textAnchor="end" height={48} fontSize={10} stroke={dark ? '#94a3b8' : '#64748b'} />
+                        <XAxis dataKey="name" interval={0} angle={-22} textAnchor="end" height={52} fontSize={10} stroke={dark ? '#94a3b8' : '#64748b'} />
                         <YAxis fontSize={12} stroke={dark ? '#94a3b8' : '#64748b'} />
                         <Tooltip contentStyle={{ backgroundColor: dark ? '#0F172A' : '#FFFFFF', borderRadius: 12, border: 'none', boxShadow: '0 10px 25px rgba(0,0,0,0.12)' }} />
                         <Bar dataKey="products" fill="#F00062" radius={[8, 8, 0, 0]} name="Products" />
@@ -371,20 +425,57 @@ export default function App() {
                   </div>
                 </div>
               </div>
+
+              {/* Recent Orders & Recent Activities */}
+              <div className="grid lg:grid-cols-3 gap-5">
+                <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                    <h3 className="font-display font-bold text-sm">Recent Orders</h3>
+                    <button onClick={() => setActive('orders')} className="text-xs font-bold text-[#2525D9]">View all</button>
+                  </div>
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {(stats.recentOrders || []).length === 0 ? <p className="p-6 text-xs text-slate-400">No recent orders.</p> : stats.recentOrders.map((o: any) => (
+                      <button key={o.id} onClick={() => openOrderDrawer(o.id)} className="w-full px-5 py-3 flex items-center justify-between gap-3 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+                        <div className="min-w-0">
+                          <p className="font-mono font-extrabold text-[#2525D9]">{o.subOrderNumber}</p>
+                          <p className="text-slate-500 truncate">{o.order?.customer?.user?.fullName} · {o.vendor?.shopName}</p>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="font-display font-extrabold tabular-nums">{formatINR(o.totalAmount)}</span>
+                          <StatusBadge status={o.status} />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800">
+                    <h3 className="font-display font-bold text-sm">Recent Activities</h3>
+                  </div>
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto">
+                    {(stats.recentActivities || []).length === 0 ? <p className="p-6 text-xs text-slate-400">No recent activity.</p> : stats.recentActivities.map((a: any) => (
+                      <div key={a.id} className="px-5 py-3 text-xs">
+                        <p className="font-bold text-[#0F172A] dark:text-white">{a.action.replace(/_/g, ' ')}</p>
+                        <p className="text-[11px] text-slate-500">{a.user?.fullName || 'System'} · {a.module} · {new Date(a.createdAt).toLocaleString()}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
-          {active === 'customers' && <CustomersView notify={notify} />}
-          {active === 'vendors' && <VendorsView notify={notify} />}
-          {active === 'vendor-approvals' && <VendorsView approvalsOnly notify={notify} />}
-          {active === 'delivery' && <DeliveryPartnersView notify={notify} />}
+          {active === 'customers' && <CustomersModule notify={notify} onOpenOrder={openOrderDrawer} initialSearch={customerInitialQ} />}
+          {active === 'orders' && <OrdersModule notify={notify} focusVendorOrderId={focusOrderId} onClearFocus={() => setFocusOrderId(null)} refreshKey={orderRefreshKey} />}
+          {active === 'vendors' && <VendorsModule notify={notify} onOpenOrder={openOrderDrawer} />}
+          {active === 'vendor-approvals' && <VendorsModule approvalsOnly notify={notify} onOpenOrder={openOrderDrawer} />}
+          {active === 'delivery' && <DeliveryPartnersModule notify={notify} />}
           {active === 'sub-admins' && <SubAdminView notify={notify} />}
           {active === 'roles' && <RolesView notify={notify} />}
-          {active === 'categories' && <CategoriesView notify={notify} />}
-          {active === 'products' && <ProductsView notify={notify} />}
-          {active === 'product-approvals' && <ProductsView approvalsOnly notify={notify} />}
+          {active === 'categories' && <CategoriesModule notify={notify} />}
+          {active === 'products' && <ProductsModule notify={notify} />}
+          {active === 'product-approvals' && <ProductsModule approvalsOnly notify={notify} />}
           {active === 'bulk-import' && <BulkImportView notify={notify} />}
-          {active === 'orders' && <OrdersView notify={notify} />}
           {active === 'payments' && <FinanceView tab="payments" notify={notify} />}
           {active === 'commissions' && <FinanceView tab="commissions" notify={notify} />}
           {active === 'settlements' && <FinanceView tab="settlements" notify={notify} />}

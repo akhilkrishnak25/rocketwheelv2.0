@@ -67,5 +67,6 @@ export function resolveAsset(url?: string | null): string {
 
 export function formatINR(val: number | string | null | undefined): string {
   const n = Number(val || 0);
-  return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  const hasCents = Math.abs(n - Math.round(n)) > 0.004;
+  return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: hasCents ? 2 : 0, maximumFractionDigits: hasCents ? 2 : 0 })}`;
 }

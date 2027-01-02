@@ -561,17 +561,63 @@ router.get(
     if (req.user!.role !== UserRoleType.SUPER_ADMIN && !hasPermission(req.user!, 'ORDERS', 'VIEW')) {
       return res.status(403).json({ error: 'Forbidden: missing ORDERS:VIEW permission' });
     }
-    const status = typeof req.query.status === 'string' ? (req.query.status as OrderStatus) : undefined;
-    const vendorOrders = await prisma.vendorOrder.findMany({
-      where: status ? { status } : {},
+    const status = typeof req.query.status === 'string' && req.query.status ? (req.query.status as OrderStatus) : undefined;
+    const group = typeof req.query.group === 'string' ? req.query.group : '';
+    const vendorId = typeof req.query.vendorId === 'string' && req.query.vendorId ? req.query.vendorId : undefined;
+    const partnerId = typeof req.query.partnerId === 'string' && req.query.partnerId ? req.query.partnerId : undefined;
+    const paymentStatus = typeof req.query.paymentStatus === 'string' && req.query.paymentStatus ? (req.query.paymentStatus as PaymentStatus) : undefined;
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+    const fromDate = typeof req.query.fromDate === 'string' && req.query.fromDate ? new Date(req.query.fromDate) : undefined;
+    const toDate = typeof req.query.toDate === 'string' && req.query.toDate ? new Date(`${req.query.toDate}T23:59:59.999Z`) : undefined;
+    const withMeta = req.query.withMeta === 'true';
+
+    const allScopedRaw = await prisma.vendorOrder.findMany({
+      where: {
+        ...(vendorId ? { vendorId } : {}),
+        ...(paymentStatus ? { order: { paymentStatus } } : {}),
+        ...(fromDate || toDate ? { createdAt: { ...(fromDate ? { gte: fromDate } : {}), ...(toDate ? { lte: toDate } : {}) } } : {}),
+      },
       include: VENDOR_ORDER_INCLUDE,
       orderBy: { createdAt: 'desc' },
-      take: 200,
+      take: 300,
     });
-    const scoped = vendorOrders.filter((vo) =>
+
+    const scopedAll = allScopedRaw.filter((vo) =>
       canAccessVendorScope(req.user!, vo.vendorId, vo.vendor.location?.city, vo.vendor.location?.state)
     );
-    res.json(scoped);
+
+    const GROUP_MAP: Record<string, OrderStatus[]> = {
+      new: [OrderStatus.ORDER_PLACED, OrderStatus.PAYMENT_PENDING, OrderStatus.PAYMENT_CONFIRMED, OrderStatus.VENDOR_NOTIFIED],
+      accepted: [OrderStatus.ACCEPTED_BY_VENDOR, OrderStatus.AWAITING_CUSTOMER_APPROVAL, OrderStatus.CONFIRMED, OrderStatus.PREPARING],
+      ready: [OrderStatus.READY_FOR_PICKUP, OrderStatus.DELIVERY_PARTNER_ASSIGNED],
+      picked_up: [OrderStatus.PICKED_UP, OrderStatus.ON_THE_WAY],
+      delivered: [OrderStatus.DELIVERED],
+      cancelled: [OrderStatus.CANCELLED, OrderStatus.REJECTED_BY_VENDOR, OrderStatus.REFUND_INITIATED, OrderStatus.REFUNDED],
+    };
+
+    const statusCounts = {
+      all: scopedAll.length,
+      new: scopedAll.filter((o) => GROUP_MAP.new.includes(o.status)).length,
+      accepted: scopedAll.filter((o) => GROUP_MAP.accepted.includes(o.status)).length,
+      ready: scopedAll.filter((o) => GROUP_MAP.ready.includes(o.status)).length,
+      picked_up: scopedAll.filter((o) => GROUP_MAP.picked_up.includes(o.status)).length,
+      delivered: scopedAll.filter((o) => GROUP_MAP.delivered.includes(o.status)).length,
+      cancelled: scopedAll.filter((o) => GROUP_MAP.cancelled.includes(o.status)).length,
+    };
+
+    const filtered = scopedAll.filter((vo) => {
+      if (status && vo.status !== status) return false;
+      if (group && GROUP_MAP[group] && !GROUP_MAP[group].includes(vo.status)) return false;
+      if (partnerId && !vo.deliveryAssignments.some((a) => a.deliveryPartnerId === partnerId)) return false;
+      if (search) {
+        const hay = `${vo.subOrderNumber} ${vo.order?.orderNumber || ''} ${vo.order?.customer?.user?.fullName || ''} ${vo.order?.customer?.user?.phone || ''} ${vo.vendor?.shopName || ''}`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
+    });
+
+    if (withMeta) return res.json({ orders: filtered, statusCounts });
+    res.json(filtered);
   })
 );
 

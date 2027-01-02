@@ -51,6 +51,8 @@ router.get(
       pendingSettlements,
       categories,
       vendorsPerf,
+      recentOrders,
+      recentActivities,
     ] = await Promise.all([
       prisma.customer.count({ where: { deletedAt: null } }),
       prisma.vendor.count({ where: { deletedAt: null } }),
@@ -76,6 +78,20 @@ router.get(
         select: { id: true, shopName: true, totalSales: true, rating: true, _count: { select: { vendorOrders: true } } },
         orderBy: { totalSales: 'desc' },
         take: 6,
+      }),
+      prisma.vendorOrder.findMany({
+        include: {
+          vendor: { select: { id: true, shopName: true } },
+          order: { select: { orderNumber: true, paymentMethod: true, paymentStatus: true, customer: { select: { user: { select: { fullName: true, phone: true } } } } } },
+          items: { select: { quantity: true, productName: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+      }),
+      prisma.auditLog.findMany({
+        include: { user: { select: { fullName: true, role: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
       }),
     ]);
 
@@ -110,6 +126,24 @@ router.get(
       }
     }
 
+    const orderStatusCounts = {
+      new: vendorOrders.filter((o) =>
+        ([OrderStatus.ORDER_PLACED, OrderStatus.PAYMENT_PENDING, OrderStatus.PAYMENT_CONFIRMED, OrderStatus.VENDOR_NOTIFIED] as OrderStatus[]).includes(o.status)
+      ).length,
+      accepted: vendorOrders.filter((o) =>
+        ([OrderStatus.ACCEPTED_BY_VENDOR, OrderStatus.AWAITING_CUSTOMER_APPROVAL, OrderStatus.CONFIRMED, OrderStatus.PREPARING] as OrderStatus[]).includes(o.status)
+      ).length,
+      ready: vendorOrders.filter((o) =>
+        ([OrderStatus.READY_FOR_PICKUP, OrderStatus.DELIVERY_PARTNER_ASSIGNED] as OrderStatus[]).includes(o.status)
+      ).length,
+      pickedUp: vendorOrders.filter((o) =>
+        ([OrderStatus.PICKED_UP, OrderStatus.ON_THE_WAY] as OrderStatus[]).includes(o.status)
+      ).length,
+      delivered: completedOrders,
+      cancelled: cancelledOrders,
+      all: vendorOrders.length,
+    };
+
     res.json({
       kpis: {
         totalCustomers,
@@ -127,6 +161,9 @@ router.get(
         pendingSettlementsAmount: roundMoney(pendingSettlements._sum.netPayable || 0),
         pendingSettlementsCount: pendingSettlements._count,
       },
+      orderStatusCounts,
+      recentOrders,
+      recentActivities,
       charts: {
         dailyOrders: Object.values(dailySeries),
         vendorPerformance: vendorsPerf.map((v) => ({
@@ -152,17 +189,107 @@ router.get(
   '/customers',
   authenticate,
   requirePermission('CUSTOMERS', 'VIEW'),
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
     const customers = await prisma.customer.findMany({
-      where: { deletedAt: null },
+      where: {
+        deletedAt: null,
+        ...(search
+          ? {
+              OR: [
+                { user: { fullName: { contains: search, mode: 'insensitive' } } },
+                { user: { phone: { contains: search, mode: 'insensitive' } } },
+                { user: { email: { contains: search, mode: 'insensitive' } } },
+                {
+                  addresses: {
+                    some: {
+                      OR: [
+                        { addressLine1: { contains: search, mode: 'insensitive' } },
+                        { addressLine2: { contains: search, mode: 'insensitive' } },
+                        { city: { contains: search, mode: 'insensitive' } },
+                        { district: { contains: search, mode: 'insensitive' } },
+                        { state: { contains: search, mode: 'insensitive' } },
+                        { postalCode: { contains: search, mode: 'insensitive' } },
+                      ],
+                    },
+                  },
+                },
+              ],
+            }
+          : {}),
+      },
       include: {
         user: { select: { id: true, fullName: true, email: true, phone: true, isActive: true, createdAt: true, lastLoginAt: true } },
-        addresses: { take: 3 },
+        addresses: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }] },
+        orders: {
+          select: {
+            id: true,
+            orderNumber: true,
+            totalAmount: true,
+            paymentMethod: true,
+            paymentStatus: true,
+            createdAt: true,
+            vendorOrders: { select: { status: true, subOrderNumber: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+        },
         _count: { select: { orders: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
-    res.json(customers);
+
+    const enriched = customers.map((c) => {
+      const totalSpending = roundMoney(c.orders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0));
+      const recentOrder = c.orders[0] || null;
+      return {
+        ...c,
+        totalOrders: c._count.orders,
+        totalSpending,
+        recentOrder,
+      };
+    });
+
+    res.json(enriched);
+  })
+);
+
+router.get(
+  '/customers/:id/detail',
+  authenticate,
+  requirePermission('CUSTOMERS', 'VIEW'),
+  asyncHandler(async (req, res) => {
+    const customer = await prisma.customer.findUnique({
+      where: { id: req.params.id },
+      include: {
+        user: { select: { id: true, fullName: true, email: true, phone: true, isActive: true, createdAt: true, lastLoginAt: true } },
+        addresses: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }] },
+        orders: {
+          include: {
+            payments: true,
+            vendorOrders: {
+              include: {
+                items: { orderBy: { createdAt: 'asc' } },
+                vendor: { select: { id: true, shopName: true, mobile: true, location: true } },
+                deliveryAssignments: {
+                  include: { deliveryPartner: { select: { id: true, fullName: true, mobile: true, vehicleType: true } } },
+                  orderBy: { createdAt: 'desc' },
+                  take: 1,
+                },
+                statusHistory: { orderBy: { createdAt: 'asc' } },
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+    if (!customer) return res.status(404).json({ error: 'Customer not found.' });
+    const totalSpending = roundMoney(customer.orders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0));
+    res.json({
+      ...customer,
+      totalOrders: customer.orders.length,
+      totalSpending,
+    });
   })
 );
 

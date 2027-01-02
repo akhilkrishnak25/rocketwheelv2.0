@@ -592,8 +592,13 @@ router.get(
       ? req.query.vendorId
       : undefined;
 
+    const categoryId = typeof req.query.categoryId === 'string' && req.query.categoryId ? req.query.categoryId : undefined;
+    const subcategoryId = typeof req.query.subcategoryId === 'string' && req.query.subcategoryId ? req.query.subcategoryId : undefined;
+    const isAvailableParam = req.query.isAvailable === 'true' ? true : req.query.isAvailable === 'false' ? false : undefined;
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+
     const approvalStatus =
-      typeof req.query.approvalStatus === 'string'
+      typeof req.query.approvalStatus === 'string' && req.query.approvalStatus
         ? (req.query.approvalStatus as ApprovalStatus)
         : undefined;
 
@@ -601,12 +606,26 @@ router.get(
       where: {
         deletedAt: null,
         ...(vendorId ? { vendorId } : {}),
+        ...(categoryId ? { categoryId } : {}),
+        ...(subcategoryId ? { subcategoryId } : {}),
+        ...(isAvailableParam !== undefined ? { isAvailable: isAvailableParam } : {}),
         ...(approvalStatus ? { approvalStatus } : {}),
+        ...(search
+          ? {
+              OR: [
+                { name: { contains: search, mode: 'insensitive' } },
+                { sku: { contains: search, mode: 'insensitive' } },
+                { id: { contains: search, mode: 'insensitive' } },
+                { vendor: { shopName: { contains: search, mode: 'insensitive' } } },
+              ],
+            }
+          : {}),
       },
       include: {
         images: { orderBy: { sortOrder: 'asc' } },
         variants: { where: { deletedAt: null }, orderBy: { sellingPrice: 'asc' } },
         category: { select: { id: true, name: true } },
+        subcategory: { select: { id: true, name: true } },
         vendor: { select: { id: true, shopName: true, location: { select: { city: true, state: true } } } },
       },
       orderBy: { createdAt: 'desc' },
@@ -920,7 +939,17 @@ router.delete(
       where: { id: existing.id },
       data: { deletedAt: new Date(), isAvailable: false },
     });
-    res.json({ message: 'Product deleted.' });
+    await logAudit({
+      userId: req.user!.id,
+      userRole: req.user!.role,
+      action: 'SOFT_DELETE_PRODUCT',
+      module: 'PRODUCTS',
+      entityType: 'Product',
+      entityId: existing.id,
+      details: { name: existing.name, sku: existing.sku },
+      ipAddress: req.ip,
+    });
+    res.json({ message: 'Product archived safely. Historical order items are preserved.' });
   })
 );
 

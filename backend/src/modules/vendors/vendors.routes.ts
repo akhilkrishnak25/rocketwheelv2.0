@@ -11,7 +11,8 @@ import {
   requireRole,
   validateBody,
 } from '../../middleware/auth.middleware';
-import { uploadVendorDoc } from '../../middleware/upload.middleware';
+import { uploadVendorDoc, uploadCategoryImage } from '../../middleware/upload.middleware';
+import { hashPassword } from '../../utils/auth';
 import {
   calculateDeliveryCharge,
   calculateDistanceKm,
@@ -541,6 +542,225 @@ router.get(
       return res.status(403).json({ error: 'Forbidden: vendor outside your authorized scope.' });
     }
     res.json(vendor);
+  })
+);
+
+router.post(
+  '/upload-image',
+  authenticate,
+  requireRole(UserRoleType.SUPER_ADMIN, UserRoleType.SUB_ADMIN, UserRoleType.VENDOR),
+  uploadCategoryImage.single('image'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) return res.status(400).json({ error: 'Image file is required.' });
+    res.status(201).json({ url: `/uploads/categories/${req.file.filename}` });
+  })
+);
+
+// ADMIN: Direct vendor registration (bypasses self-registration)
+const adminCreateVendorSchema = z.object({
+  shopName: z.string().min(2).max(120),
+  ownerName: z.string().min(2).max(120),
+  mobile: z.string().min(8).max(20),
+  email: z.string().email(),
+  password: z.string().min(6).default('Vendor@123'),
+  shopCategoryId: z.string().optional().nullable(),
+  shopDescription: z.string().optional().nullable(),
+  shopImageUrl: z.string().optional().nullable(),
+  logoUrl: z.string().optional().nullable(),
+  address: z.string().min(4),
+  state: z.string().default('Kerala'),
+  district: z.string().default('Ernakulam'),
+  city: z.string().default('Kochi'),
+  postalCode: z.string().default('682016'),
+  latitude: z.number().min(-90).max(90).default(9.9612),
+  longitude: z.number().min(-180).max(180).default(76.2905),
+  deliveryRadiusKm: z.number().min(0.5).max(50).default(8),
+  minOrderAmount: z.number().min(0).default(99),
+  status: z.nativeEnum(VendorStatus).default(VendorStatus.APPROVED),
+  gstNumber: z.string().optional().nullable(),
+  fssaiNumber: z.string().optional().nullable(),
+});
+
+router.post(
+  '/admin',
+  authenticate,
+  requirePermission('VENDORS', 'ADD'),
+  validateBody(adminCreateVendorSchema),
+  asyncHandler(async (req, res) => {
+    const d = req.body;
+    const email = d.email.trim().toLowerCase();
+    const mobile = d.mobile.trim();
+
+    const dup = await prisma.user.findFirst({ where: { OR: [{ email }, { phone: mobile }] } });
+    if (dup) {
+      return res.status(409).json({ error: 'A user with this email or mobile number already exists.' });
+    }
+    const dupVendor = await prisma.vendor.findFirst({ where: { deletedAt: null, mobile } });
+    if (dupVendor) {
+      return res.status(409).json({ error: 'A vendor with this mobile number already exists.' });
+    }
+
+    const passwordHash = await hashPassword(d.password || 'Vendor@123');
+    const created = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          email,
+          phone: mobile,
+          fullName: d.ownerName.trim(),
+          passwordHash,
+          role: UserRoleType.VENDOR,
+          isActive: d.status !== VendorStatus.SUSPENDED,
+          isVerified: true,
+        },
+      });
+      return tx.vendor.create({
+        data: {
+          userId: user.id,
+          shopName: d.shopName.trim(),
+          ownerName: d.ownerName.trim(),
+          mobile,
+          email,
+          shopCategoryId: d.shopCategoryId || null,
+          shopDescription: d.shopDescription || null,
+          shopImageUrl: d.shopImageUrl || d.logoUrl || null,
+          logoUrl: d.logoUrl || d.shopImageUrl || null,
+          gstNumber: d.gstNumber || null,
+          fssaiNumber: d.fssaiNumber || null,
+          deliveryRadiusKm: d.deliveryRadiusKm,
+          minOrderAmount: d.minOrderAmount,
+          status: d.status,
+          isOpen: d.status === VendorStatus.APPROVED,
+          ...(d.status === VendorStatus.APPROVED ? { approvedAt: new Date(), approvedById: req.user!.id } : {}),
+          location: {
+            create: {
+              address: d.address.trim(),
+              state: d.state.trim(),
+              district: d.district.trim(),
+              city: d.city.trim(),
+              postalCode: d.postalCode.trim(),
+              latitude: d.latitude,
+              longitude: d.longitude,
+              isPinConfirmed: true,
+              isVerified: d.status === VendorStatus.APPROVED,
+            },
+          },
+        },
+        include: { location: true, shopCategory: { select: { id: true, name: true } }, _count: { select: { products: true, vendorOrders: true } } },
+      });
+    });
+
+    await logAudit({
+      userId: req.user!.id,
+      userRole: req.user!.role,
+      action: 'CREATE_VENDOR_ADMIN',
+      module: 'VENDORS',
+      entityType: 'Vendor',
+      entityId: created.id,
+      details: { shopName: created.shopName, mobile, status: created.status },
+      ipAddress: req.ip,
+    });
+
+    res.status(201).json(created);
+  })
+);
+
+router.patch(
+  '/:id/admin',
+  authenticate,
+  requirePermission('VENDORS', 'EDIT'),
+  asyncHandler(async (req, res) => {
+    const existing = await prisma.vendor.findUnique({ where: { id: req.params.id }, include: { location: true } });
+    if (!existing) return res.status(404).json({ error: 'Vendor not found.' });
+    if (!canAccessVendorScope(req.user!, existing.id, existing.location?.city, existing.location?.state)) {
+      return res.status(403).json({ error: 'Forbidden: vendor outside your authorized scope.' });
+    }
+    const {
+      shopName, ownerName, mobile, email, shopCategoryId, shopDescription,
+      shopImageUrl, logoUrl, address, city, district, state, postalCode,
+      latitude, longitude, deliveryRadiusKm, minOrderAmount, gstNumber, fssaiNumber,
+    } = req.body;
+
+    if (mobile && mobile.trim() !== existing.mobile) {
+      const dup = await prisma.vendor.findFirst({ where: { id: { not: existing.id }, mobile: mobile.trim(), deletedAt: null } });
+      if (dup) return res.status(409).json({ error: 'Mobile number already belongs to another vendor.' });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (address || city || state || latitude !== undefined || longitude !== undefined) {
+        await tx.vendorLocation.upsert({
+          where: { vendorId: existing.id },
+          update: {
+            ...(address !== undefined ? { address } : {}),
+            ...(city !== undefined ? { city } : {}),
+            ...(district !== undefined ? { district } : {}),
+            ...(state !== undefined ? { state } : {}),
+            ...(postalCode !== undefined ? { postalCode } : {}),
+            ...(latitude !== undefined ? { latitude: Number(latitude) } : {}),
+            ...(longitude !== undefined ? { longitude: Number(longitude) } : {}),
+          },
+          create: {
+            vendorId: existing.id,
+            address: address || '—',
+            city: city || 'Kochi',
+            district: district || 'Ernakulam',
+            state: state || 'Kerala',
+            postalCode: postalCode || '682016',
+            latitude: Number(latitude ?? 9.9612),
+            longitude: Number(longitude ?? 76.2905),
+            isPinConfirmed: true,
+          },
+        });
+      }
+      return tx.vendor.update({
+        where: { id: existing.id },
+        data: {
+          ...(shopName !== undefined ? { shopName } : {}),
+          ...(ownerName !== undefined ? { ownerName } : {}),
+          ...(mobile !== undefined ? { mobile: mobile.trim() } : {}),
+          ...(email !== undefined ? { email: email.trim().toLowerCase() } : {}),
+          ...(shopCategoryId !== undefined ? { shopCategoryId: shopCategoryId || null } : {}),
+          ...(shopDescription !== undefined ? { shopDescription } : {}),
+          ...(shopImageUrl !== undefined ? { shopImageUrl } : {}),
+          ...(logoUrl !== undefined ? { logoUrl } : {}),
+          ...(gstNumber !== undefined ? { gstNumber } : {}),
+          ...(fssaiNumber !== undefined ? { fssaiNumber } : {}),
+          ...(deliveryRadiusKm !== undefined ? { deliveryRadiusKm: Number(deliveryRadiusKm) } : {}),
+          ...(minOrderAmount !== undefined ? { minOrderAmount: Number(minOrderAmount) } : {}),
+        },
+        include: { location: true, shopCategory: { select: { id: true, name: true } }, _count: { select: { products: true, vendorOrders: true } } },
+      });
+    });
+
+    await logAudit({
+      userId: req.user!.id,
+      userRole: req.user!.role,
+      action: 'UPDATE_VENDOR_ADMIN',
+      module: 'VENDORS',
+      entityType: 'Vendor',
+      entityId: existing.id,
+      details: { shopName: updated.shopName },
+      ipAddress: req.ip,
+    });
+
+    res.json(updated);
+  })
+);
+
+router.get(
+  '/:id/orders',
+  authenticate,
+  requirePermission('VENDORS', 'VIEW'),
+  asyncHandler(async (req, res) => {
+    const orders = await prisma.vendorOrder.findMany({
+      where: { vendorId: req.params.id },
+      include: {
+        items: true,
+        order: { select: { orderNumber: true, paymentMethod: true, paymentStatus: true, customer: { select: { user: { select: { fullName: true, phone: true } } } } } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    res.json(orders);
   })
 );
 

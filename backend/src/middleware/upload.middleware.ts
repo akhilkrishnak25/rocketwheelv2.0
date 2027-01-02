@@ -58,6 +58,24 @@ export const uploadVendorDoc = multer({
   },
 });
 
+const ALLOWED_CATEGORY_MIME = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+]);
+
+export const uploadCategoryImage = multer({
+  storage: makeStorage('categories'),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (!ALLOWED_CATEGORY_MIME.has(file.mimetype)) {
+      return cb(new Error('Only JPG, JPEG, PNG, and WEBP images are allowed'));
+    }
+    cb(null, true);
+  },
+});
+
 export const uploadBanner = multer({
   storage: makeStorage('banners'),
   limits: { fileSize: 5 * 1024 * 1024 },

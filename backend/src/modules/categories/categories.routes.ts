@@ -4,9 +4,11 @@ import { prisma } from '../../config/prisma';
 import {
   asyncHandler,
   authenticate,
+  hasPermission,
   requirePermission,
   validateBody,
 } from '../../middleware/auth.middleware';
+import { uploadCategoryImage } from '../../middleware/upload.middleware';
 import { slugify } from '../../utils/auth';
 import { logAudit } from '../../services/audit.service';
 
@@ -25,7 +27,8 @@ router.get(
       include: {
         subcategories: {
           where: { deletedAt: null, ...(includeInactive ? {} : { isActive: true }) },
-          orderBy: { name: 'asc' },
+          orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+          include: { _count: { select: { products: true } } },
         },
         _count: { select: { products: true, vendors: true } },
       },
@@ -160,19 +163,170 @@ router.delete(
   })
 );
 
+// Direct image upload for categories & subcategories (no URL input needed)
+router.post(
+  '/upload-image',
+  authenticate,
+  (req, res, next) => {
+    if (
+      req.user!.role === 'SUPER_ADMIN' ||
+      hasPermission(req.user!, 'CATEGORIES', 'ADD') ||
+      hasPermission(req.user!, 'CATEGORIES', 'EDIT')
+    ) {
+      return next();
+    }
+    return res.status(403).json({ error: 'Forbidden: missing CATEGORIES upload permission' });
+  },
+  uploadCategoryImage.single('image'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) return res.status(400).json({ error: 'Image file is required (JPG, JPEG, PNG, WEBP).' });
+    const url = `/uploads/categories/${req.file.filename}`;
+    await logAudit({
+      userId: req.user!.id,
+      userRole: req.user!.role,
+      action: 'UPLOAD_IMAGE',
+      module: 'CATEGORIES',
+      entityType: 'CategoryImage',
+      entityId: req.file.filename,
+      details: { url, size: req.file.size, mimetype: req.file.mimetype },
+      ipAddress: req.ip,
+    });
+    res.status(201).json({ url, filename: req.file.filename, size: req.file.size, mimetype: req.file.mimetype });
+  })
+);
+
+// Bulk priority update for main categories
+router.put(
+  '/priority',
+  authenticate,
+  requirePermission('CATEGORIES', 'EDIT'),
+  validateBody(
+    z.object({
+      items: z.array(z.object({ id: z.string().min(1), sortOrder: z.number().int().min(0) })).min(1),
+    })
+  ),
+  asyncHandler(async (req, res) => {
+    await prisma.$transaction(
+      req.body.items.map((it: { id: string; sortOrder: number }) =>
+        prisma.category.update({ where: { id: it.id }, data: { sortOrder: it.sortOrder } })
+      )
+    );
+    await logAudit({
+      userId: req.user!.id,
+      userRole: req.user!.role,
+      action: 'REORDER_CATEGORIES',
+      module: 'CATEGORIES',
+      entityType: 'Category',
+      entityId: 'BULK',
+      details: { count: req.body.items.length },
+      ipAddress: req.ip,
+    });
+    res.json({ message: 'Category priorities updated.' });
+  })
+);
+
+// Bulk priority update for subcategories
+router.put(
+  '/subcategories/priority',
+  authenticate,
+  requirePermission('CATEGORIES', 'EDIT'),
+  validateBody(
+    z.object({
+      items: z.array(z.object({ id: z.string().min(1), sortOrder: z.number().int().min(0) })).min(1),
+    })
+  ),
+  asyncHandler(async (req, res) => {
+    await prisma.$transaction(
+      req.body.items.map((it: { id: string; sortOrder: number }) =>
+        prisma.subcategory.update({ where: { id: it.id }, data: { sortOrder: it.sortOrder } })
+      )
+    );
+    res.json({ message: 'Subcategory priorities updated.' });
+  })
+);
+
+router.patch(
+  '/subcategories/:subId',
+  authenticate,
+  requirePermission('CATEGORIES', 'EDIT'),
+  validateBody(
+    z.object({
+      categoryId: z.string().optional(),
+      name: z.string().min(2).optional(),
+      description: z.string().optional().nullable(),
+      imageUrl: z.string().optional().nullable(),
+      sortOrder: z.number().int().min(0).optional(),
+      isActive: z.boolean().optional(),
+    })
+  ),
+  asyncHandler(async (req, res) => {
+    const data: Record<string, unknown> = { ...req.body };
+    if (typeof req.body.name === 'string') data.slug = slugify(req.body.name);
+    const sub = await prisma.subcategory.update({
+      where: { id: req.params.subId },
+      data,
+    });
+    await logAudit({
+      userId: req.user!.id,
+      userRole: req.user!.role,
+      action: 'UPDATE_SUBCATEGORY',
+      module: 'CATEGORIES',
+      entityType: 'Subcategory',
+      entityId: sub.id,
+      details: data,
+      ipAddress: req.ip,
+    });
+    res.json(sub);
+  })
+);
+
+router.delete(
+  '/subcategories/:subId',
+  authenticate,
+  requirePermission('CATEGORIES', 'DELETE'),
+  asyncHandler(async (req, res) => {
+    await prisma.subcategory.update({
+      where: { id: req.params.subId },
+      data: { deletedAt: new Date(), isActive: false },
+    });
+    res.json({ message: 'Subcategory removed.' });
+  })
+);
+
 router.post(
   '/:id/subcategories',
   authenticate,
   requirePermission('CATEGORIES', 'ADD'),
-  validateBody(z.object({ name: z.string().min(2), imageUrl: z.string().optional().nullable() })),
+  validateBody(
+    z.object({
+      name: z.string().min(2),
+      description: z.string().optional().nullable(),
+      imageUrl: z.string().optional().nullable(),
+      sortOrder: z.number().int().min(0).optional(),
+      isActive: z.boolean().optional(),
+    })
+  ),
   asyncHandler(async (req, res) => {
     const sub = await prisma.subcategory.create({
       data: {
         categoryId: req.params.id,
         name: req.body.name,
         slug: slugify(req.body.name),
+        description: req.body.description ?? null,
         imageUrl: req.body.imageUrl ?? null,
+        sortOrder: req.body.sortOrder ?? 0,
+        isActive: req.body.isActive ?? true,
       },
+    });
+    await logAudit({
+      userId: req.user!.id,
+      userRole: req.user!.role,
+      action: 'CREATE_SUBCATEGORY',
+      module: 'CATEGORIES',
+      entityType: 'Subcategory',
+      entityId: sub.id,
+      details: { name: sub.name, categoryId: req.params.id },
+      ipAddress: req.ip,
     });
     res.status(201).json(sub);
   })
